@@ -27,33 +27,18 @@ class FakeProjectRepository implements ProjectRepository {
   };
   forceRemoveCalls: string[] = [];
 
-  async findAll(workspaceId: string) {
-    return this.projects.filter((project) => project.workspaceId === workspaceId);
-  }
-  async findAllForScheduler() {
+  async findAll() {
     return this.projects;
   }
-  async findById(id: string, workspaceId: string) {
-    return (
-      this.projects.find(
-        (project) => project.id === id && project.workspaceId === workspaceId,
-      ) ?? null
-    );
-  }
-  async findByIdForWorkerTask(id: string) {
+  async findById(id: string) {
     return this.projects.find((project) => project.id === id) ?? null;
   }
-  async findByCode(code: string, workspaceId: string) {
-    return (
-      this.projects.find(
-        (project) => project.code === code && project.workspaceId === workspaceId,
-      ) ?? null
-    );
+  async findByCode(code: string) {
+    return this.projects.find((project) => project.code === code) ?? null;
   }
-  async create(workspaceId: string, input: CreateProjectInput) {
+  async create(input: CreateProjectInput) {
     const project: Project = {
-      id: 'project-1',
-      workspaceId,
+      id: `project-${this.projects.length + 1}`,
       ...input,
       lastAnalyzedCommit: null,
       detectedCommit: null,
@@ -160,21 +145,17 @@ class FakeProjectRepository implements ProjectRepository {
     const log = this.inspectionLogs.find((item) => item.id === id);
     if (log) Object.assign(log, { status: 'FAILED', errorMessage, finishedAt: new Date().toISOString() });
   }
-  async findInspectionLogs(_query: unknown, workspaceId: string) {
-    const scoped = this.inspectionLogs.filter((log) => {
-      const project = this.projects.find((item) => item.id === log.projectId);
-      return project?.workspaceId === workspaceId;
-    });
+  async findInspectionLogs(_query: unknown) {
     return {
-      items: scoped,
-      total: scoped.length,
+      items: this.inspectionLogs,
+      total: this.inspectionLogs.length,
       page: 1,
       pageSize: 10,
       totalPages: 1,
       summary: {
-        success: scoped.filter((log) => log.status === 'SUCCESS').length,
-        failed: scoped.filter((log) => log.status === 'FAILED').length,
-        running: scoped.filter((log) => log.status === 'RUNNING').length,
+        success: this.inspectionLogs.filter((log) => log.status === 'SUCCESS').length,
+        failed: this.inspectionLogs.filter((log) => log.status === 'FAILED').length,
+        running: this.inspectionLogs.filter((log) => log.status === 'RUNNING').length,
       },
     };
   }
@@ -197,14 +178,14 @@ describe('ProjectsService', () => {
       analyzeRange: jest.fn(),
     };
     const service = new ProjectsService(repository, git, notificationService());
-    const project = await service.create('workspace-1', {
+    const project = await service.create({
       name: '工地服务',
       code: 'worksite-service',
       repositoryUrl: 'git@example.com:delivery/worksite.git',
       productionBranch: 'production',
     });
 
-    const result = await service.testConnection(project.id, 'workspace-1');
+    const result = await service.testConnection(project.id);
 
     expect(result).toEqual(
       expect.objectContaining({ success: true, remoteCommit: 'abc123' }),
@@ -228,14 +209,14 @@ describe('ProjectsService', () => {
       analyzeRange: jest.fn(),
     };
     const service = new ProjectsService(repository, git, notificationService());
-    const project = await service.create('workspace-1', {
+    const project = await service.create({
       name: '工地服务',
       code: 'worksite-service',
       repositoryUrl: 'git@example.com:delivery/worksite.git',
       productionBranch: 'production',
     });
 
-    const result = await service.detectVersion(project.id, 'workspace-1');
+    const result = await service.detectVersion(project.id);
 
     expect(result.targetCommit).toBe('def456');
     expect(result.hasChanges).toBe(true);
@@ -266,20 +247,20 @@ describe('ProjectsService', () => {
     };
     const notifications = notificationService();
     const service = new ProjectsService(repository, git, notifications);
-    const project = await service.create('workspace-1', {
+    const project = await service.create({
       name: '工地服务',
       code: 'worksite-service',
       repositoryUrl: 'git@example.com:delivery/worksite.git',
       productionBranch: 'production',
     });
 
-    const result = await service.inspectVersion(project.id, 'workspace-1');
+    const result = await service.inspectVersion(project.id);
 
     expect(result.checkStatus).toBe('SUCCESS');
     expect(result.detectedCommit).toBe('def456');
     expect(result.previousDetectedCommit).toBe('abc123');
     expect(result.pendingCommitCount).toBe(1);
-    expect((await repository.findInspectionLogs({}, 'workspace-1')).items[0]).toEqual(
+    expect((await repository.findInspectionLogs({})).items[0]).toEqual(
       expect.objectContaining({ status: 'SUCCESS', triggerType: 'MANUAL' }),
     );
     expect(notifications.notifyIfNeeded).toHaveBeenCalledWith(
@@ -292,31 +273,32 @@ describe('ProjectsService', () => {
     );
   });
 
-  it('only lists projects of the requested workspace', async () => {
+  it('lists all projects', async () => {
     const repository = new FakeProjectRepository();
     const service = new ProjectsService(
       repository,
       { testConnection: jest.fn(), detectVersion: jest.fn(), listCommits: jest.fn(), analyzeRange: jest.fn() },
       notificationService(),
     );
-    await service.create('workspace-1', {
+    await service.create({
       name: '工地服务',
       code: 'worksite-service',
       repositoryUrl: 'git@example.com:delivery/worksite.git',
       productionBranch: 'production',
     });
-    await service.create('workspace-2', {
+    await service.create({
       name: '订单服务',
       code: 'order-service',
       repositoryUrl: 'git@example.com:trade/order.git',
       productionBranch: 'production',
     });
 
-    const first = await service.list('workspace-1');
-    const second = await service.list('workspace-2');
+    const projects = await service.list();
 
-    expect(first.map((item) => item.code)).toEqual(['worksite-service']);
-    expect(second.map((item) => item.code)).toEqual(['order-service']);
+    expect(projects.map((item) => item.code)).toEqual([
+      'worksite-service',
+      'order-service',
+    ]);
   });
 
   it('requires force when the service has historical records', async () => {
@@ -327,17 +309,17 @@ describe('ProjectsService', () => {
       { testConnection: jest.fn(), detectVersion: jest.fn(), listCommits: jest.fn(), analyzeRange: jest.fn() },
       notificationService(),
     );
-    const project = await service.create('workspace-1', {
+    const project = await service.create({
       name: '工地服务',
       code: 'worksite-service',
       repositoryUrl: 'git@example.com:delivery/worksite.git',
       productionBranch: 'production',
     });
 
-    await expect(service.remove(project.id, 'workspace-1')).rejects.toThrow(
+    await expect(service.remove(project.id)).rejects.toThrow(
       '请使用强制删除',
     );
-    expect(await repository.findById(project.id, 'workspace-1')).not.toBeNull();
+    expect(await repository.findById(project.id)).not.toBeNull();
   });
 
   it('force deletes historical records only after exact-name confirmation', async () => {
@@ -348,7 +330,7 @@ describe('ProjectsService', () => {
       { testConnection: jest.fn(), detectVersion: jest.fn(), listCommits: jest.fn(), analyzeRange: jest.fn() },
       notificationService(),
     );
-    const project = await service.create('workspace-1', {
+    const project = await service.create({
       name: '工地服务',
       code: 'worksite-service',
       repositoryUrl: 'git@example.com:delivery/worksite.git',
@@ -356,51 +338,20 @@ describe('ProjectsService', () => {
     });
 
     await expect(
-      service.remove(project.id, 'workspace-1', true, '错误名称'),
+      service.remove(project.id, true, '错误名称'),
     ).rejects.toThrow('请输入完整服务名称');
     const result = await service.remove(
       project.id,
-      'workspace-1',
       true,
       '工地服务',
     );
 
     expect(result).toEqual({ deleted: true, forced: true, deletedRecords: 2 });
     expect(repository.forceRemoveCalls).toEqual([project.id]);
-    expect(await repository.findById(project.id, 'workspace-1')).toBeNull();
+    expect(await repository.findById(project.id)).toBeNull();
   });
 
-  it('cannot read or inspect a project belonging to another workspace', async () => {
-    const repository = new FakeProjectRepository();
-    const git: GitGateway = {
-      testConnection: jest.fn(),
-      detectVersion: jest.fn(),
-      listCommits: jest.fn(),
-      analyzeRange: jest.fn(),
-    };
-    const service = new ProjectsService(repository, git, notificationService());
-    const foreign = await service.create('workspace-2', {
-      name: '订单服务',
-      code: 'order-service',
-      repositoryUrl: 'git@example.com:trade/order.git',
-      productionBranch: 'production',
-    });
-
-    // 仅凭项目 ID、冒充其他工作空间，必须拿不到数据
-    await expect(service.testConnection(foreign.id, 'workspace-1')).rejects.toThrow(
-      '项目不存在',
-    );
-    await expect(service.detectVersion(foreign.id, 'workspace-1')).rejects.toThrow(
-      '项目不存在',
-    );
-    await expect(
-      service.inspectVersion(foreign.id, 'workspace-1'),
-    ).rejects.toThrow('项目不存在');
-    expect(git.detectVersion).not.toHaveBeenCalled();
-    expect(git.testConnection).not.toHaveBeenCalled();
-  });
-
-  it('keeps inspection logs scoped to the workspace', async () => {
+  it('lists inspection logs', async () => {
     const repository = new FakeProjectRepository();
     const git: GitGateway = {
       testConnection: jest.fn().mockResolvedValue({ remoteCommit: 'abc123' }),
@@ -413,18 +364,16 @@ describe('ProjectsService', () => {
       analyzeRange: jest.fn(),
     };
     const service = new ProjectsService(repository, git, notificationService());
-    const project = await service.create('workspace-1', {
+    const project = await service.create({
       name: '工地服务',
       code: 'worksite-service',
       repositoryUrl: 'git@example.com:delivery/worksite.git',
       productionBranch: 'production',
     });
-    await service.inspectVersion(project.id, 'workspace-1');
+    await service.inspectVersion(project.id);
 
-    const ownWorkspace = await service.listInspectionLogs({}, 'workspace-1');
-    const otherWorkspace = await service.listInspectionLogs({}, 'workspace-2');
+    const logs = await service.listInspectionLogs({});
 
-    expect(ownWorkspace.total).toBe(1);
-    expect(otherWorkspace.total).toBe(0);
+    expect(logs.total).toBe(1);
   });
 });

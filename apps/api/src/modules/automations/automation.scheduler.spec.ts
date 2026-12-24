@@ -6,7 +6,7 @@ describe('AutomationScheduler', () => {
     const project = inspectedProject();
     const projects = {
       cleanupInspectionLogs: jest.fn().mockResolvedValue(undefined),
-      listForScheduler: jest.fn().mockResolvedValue([project]),
+      list: jest.fn().mockResolvedValue([project]),
       inspectVersion: jest.fn().mockResolvedValue(project),
     };
     const analyses = { create: jest.fn().mockResolvedValue(undefined) };
@@ -25,20 +25,18 @@ describe('AutomationScheduler', () => {
 
     await (scheduler as unknown as { inspect(): Promise<void> }).inspect();
 
-    // 调度器必须走显式的跨工作空间入口，而不是业务查询方法
-    expect(projects.listForScheduler).toHaveBeenCalled();
+    expect(projects.list).toHaveBeenCalled();
     expect(projects.inspectVersion).toHaveBeenCalledWith(
       project.id,
-      project.workspaceId,
       'SCHEDULED',
     );
-    expect(analyses.create).toHaveBeenCalledWith(project.id, project.workspaceId);
+    expect(analyses.create).toHaveBeenCalledWith(project.id);
   });
 
   it('does not inspect or analyze projects when automatic inspection is disabled', async () => {
     const projects = {
       cleanupInspectionLogs: jest.fn().mockResolvedValue(undefined),
-      listForScheduler: jest.fn().mockResolvedValue([inspectedProject()]),
+      list: jest.fn().mockResolvedValue([inspectedProject()]),
       inspectVersion: jest.fn(),
     };
     const analyses = { create: jest.fn() };
@@ -65,7 +63,6 @@ describe('AutomationScheduler', () => {
 function inspectedProject(): Project {
   return {
     id: 'project-1',
-    workspaceId: 'workspace-1',
     name: '订单服务',
     code: 'order-service',
     repositoryUrl: 'https://example.test/order.git',

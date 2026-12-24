@@ -32,7 +32,7 @@ describe('AiAnalysisBatchPlanner', () => {
 
 function analysisInput(paths: string[]): AiAnalysisInput {
   return {
-    workspaceId: 'workspace', projectName: 'demo', baseCommit: 'base', targetCommit: 'target',
+    projectName: 'demo', baseCommit: 'base', targetCommit: 'target',
     commits: [], additions: 3, deletions: 0,
     files: paths.map((path) => ({ path, oldPath: null, changeType: 'M', additions: 1, deletions: 0 })),
     changeEvidence: [], changeUnits: [],

@@ -22,19 +22,16 @@ export class MysqlAutomationPolicyRepository
 {
   constructor(private readonly database: DatabaseService) {}
 
-  async findAll(workspaceId: string): Promise<StoredAutomationPolicy[]> {
+  async findAll(): Promise<StoredAutomationPolicy[]> {
     const db = await this.database.connection();
     const [rows] = await db.query<AutomationPolicyRow[]>(
       `SELECT automation_code, enabled, settings, config_version, updated_at
-       FROM workspace_automation_policy
-       WHERE workspace_id = ?`,
-      [workspaceId],
+       FROM automation_policy`,
     );
     return rows.map((row) => this.map(row));
   }
 
   async saveAll(
-    workspaceId: string,
     updatedBy: string,
     policies: Array<{ code: AutomationCode; enabled: boolean }>,
   ): Promise<StoredAutomationPolicy[]> {
@@ -44,12 +41,12 @@ export class MysqlAutomationPolicyRepository
       await connection.beginTransaction();
       for (const policy of policies) {
         await connection.execute(
-          `INSERT INTO workspace_automation_policy
-             (workspace_id, automation_code, enabled, updated_by)
-           VALUES (?, ?, ?, ?)
+          `INSERT INTO automation_policy
+             (automation_code, enabled, updated_by)
+           VALUES (?, ?, ?)
            ON DUPLICATE KEY UPDATE
              enabled = VALUES(enabled), updated_by = VALUES(updated_by)`,
-          [workspaceId, policy.code, policy.enabled ? 1 : 0, updatedBy],
+          [policy.code, policy.enabled ? 1 : 0, updatedBy],
         );
       }
       await connection.commit();
@@ -59,7 +56,7 @@ export class MysqlAutomationPolicyRepository
     } finally {
       connection.release();
     }
-    return this.findAll(workspaceId);
+    return this.findAll();
   }
 
   private map(row: AutomationPolicyRow): StoredAutomationPolicy {

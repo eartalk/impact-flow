@@ -9,7 +9,7 @@ describe('MysqlAnalysisRepository', () => {
     } as unknown as DatabaseService;
     const repository = new MysqlAnalysisRepository(database);
 
-    await expect(repository.findAll('workspace-1')).resolves.toEqual([]);
+    await expect(repository.findAll()).resolves.toEqual([]);
 
     const sql = String(query.mock.calls[0]?.[0]);
     expect(sql).not.toContain('SELECT a.*');

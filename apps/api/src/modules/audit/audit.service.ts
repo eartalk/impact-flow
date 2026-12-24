@@ -12,8 +12,7 @@ export class AuditService {
     private readonly audit: AuditRepository,
   ) {}
 
-  /** 审计日志按工作空间隔离，workspaceId 只能来自服务端会话 */
-  list(query: AuditLogQuery, workspaceId: string): Promise<AuditLogPage> {
-    return this.audit.list(query, workspaceId);
+  list(query: AuditLogQuery): Promise<AuditLogPage> {
+    return this.audit.list(query);
   }
 }

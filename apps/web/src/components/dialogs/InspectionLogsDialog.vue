@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Refresh } from "@element-plus/icons-vue";
-import { useWorkspaceContext } from "../../workspace-context";
+import { useAppContext } from "../../app-context";
 
-const { projects, loading, inspectionLogVisible, inspectionLogLoading, inspectionLogs, inspectionLogTotal, inspectionLogPage, inspectionLogTotalPages, inspectionLogFilters, shortCommit, formatLogTime, inspectionDuration, loadInspectionLogs, resetInspectionLogFilters, changeInspectionLogPage, showInspectionError } = useWorkspaceContext();
+const { projects, loading, inspectionLogVisible, inspectionLogLoading, inspectionLogs, inspectionLogTotal, inspectionLogPage, inspectionLogTotalPages, inspectionLogFilters, shortCommit, formatLogTime, inspectionDuration, loadInspectionLogs, resetInspectionLogFilters, changeInspectionLogPage, showInspectionError } = useAppContext();
 </script>
 
 <template>

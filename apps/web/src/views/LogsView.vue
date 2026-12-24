@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ArrowRight, Refresh } from "@element-plus/icons-vue";
 import { ElMessageBox } from "element-plus";
-import { useWorkspaceContext } from "../workspace-context";
+import { useAppContext } from "../app-context";
 
-const { projects, loading, logsTab, logsLoading, logsProjectId, logsStatus, logsPage, logsTotal, logsTotalPages, analysisLogs, deliveryLogs, shortCommit, logsStatusOptions, formatLogTime, loadLogs, changeLogsTab, onLogsFilterChange, changeLogsPage, formatDuration, analysisLogStatusLabel, deliveryStatusLabel } = useWorkspaceContext();
+const { projects, loading, logsTab, logsLoading, logsProjectId, logsStatus, logsPage, logsTotal, logsTotalPages, analysisLogs, deliveryLogs, shortCommit, logsStatusOptions, formatLogTime, loadLogs, changeLogsTab, onLogsFilterChange, changeLogsPage, formatDuration, analysisLogStatusLabel, deliveryStatusLabel } = useAppContext();
 </script>
 
 <template>

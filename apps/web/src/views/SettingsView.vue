@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Connection, Delete, Edit, Plus } from "@element-plus/icons-vue";
-import { useWorkspaceContext } from "../workspace-context";
+import { useAppContext } from "../app-context";
 
-const { loading, aiConfigs, aiConfigLoading, testingAiConfigId, aiConnectionResults, pendingNotificationConfig, pendingNotificationLoading, savingPendingNotification, testingPendingNotification, automationConfig, automationConfigLoading, savingAutomationConfig, form, pendingNotificationForm, automationForm, formatLogTime, setAutoInspection, setAutoChangeAnalysis, saveAutomationConfig, savePendingNotificationConfig, testPendingNotification, openCreateAiConfig, openEditAiConfig, toggleAiConfig, makeDefaultAiConfig, testAiConfig, removeAiConfig } = useWorkspaceContext();
+const { loading, aiConfigs, aiConfigLoading, testingAiConfigId, aiConnectionResults, pendingNotificationConfig, pendingNotificationLoading, savingPendingNotification, testingPendingNotification, automationConfig, automationConfigLoading, savingAutomationConfig, form, pendingNotificationForm, automationForm, formatLogTime, setAutoInspection, setAutoChangeAnalysis, saveAutomationConfig, savePendingNotificationConfig, testPendingNotification, openCreateAiConfig, openEditAiConfig, toggleAiConfig, makeDefaultAiConfig, testAiConfig, removeAiConfig } = useAppContext();
 </script>
 
 <template>

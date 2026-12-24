@@ -4,7 +4,7 @@ export type AnalysisStatus =
   | 'SUCCESS'
   | 'FAILED'
   | 'NO_CHANGES'
-  /** 工作空间归档时，尚未运行的 READY 任务会被置为已取消 */
+  /** 尚未运行的 READY 任务被取消 */
   | 'CANCELLED';
 
 export type AnalysisProgressStage =
@@ -409,7 +409,6 @@ export interface CommitSummary {
 
 export interface Project {
   id: string;
-  workspaceId: string;
   name: string;
   code: string;
   repositoryUrl: string;
@@ -582,43 +581,6 @@ export interface CreateProjectInput {
 
 export type UpdateProjectInput = Partial<CreateProjectInput>;
 
-export type WorkspaceRole = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
-
-export type WorkspaceStatus = 'ACTIVE' | 'ARCHIVED';
-
-/** 建设工作空间的用户级策略，不复用工作空间内的角色 */
-export type WorkspaceCreationMode = 'ANY_USER' | 'ADMIN_ONLY' | 'DISABLED';
-
-export interface WorkspaceOverview {
-  id: string;
-  name: string;
-  code: string;
-  description: string | null;
-  status: WorkspaceStatus;
-  role: WorkspaceRole;
-  ownerUserId: string | null;
-  memberCount: number;
-  projectCount: number;
-  createdAt: string;
-  archivedAt: string | null;
-}
-
-export interface CreateWorkspaceInput {
-  name: string;
-  code: string;
-  description?: string;
-}
-
-export interface UpdateWorkspaceInput {
-  name?: string;
-  description?: string | null;
-}
-
-export interface WorkspaceCreationPolicy {
-  mode: WorkspaceCreationMode;
-  allowed: boolean;
-}
-
 export interface AuthUser {
   id: string;
   username: string;
@@ -626,18 +588,8 @@ export interface AuthUser {
   status: 'ACTIVE' | 'DISABLED';
 }
 
-export interface WorkspaceSummary {
-  id: string;
-  name: string;
-  code: string;
-  role: WorkspaceRole;
-  /** 会话所在工作空间的状态；ARCHIVED 表示当前处于只读管理态 */
-  status: WorkspaceStatus;
-}
-
 export interface AuthSession {
   user: AuthUser;
-  workspace: WorkspaceSummary;
 }
 
 export interface BootstrapStatus {
@@ -648,7 +600,6 @@ export interface BootstrapInput {
   username: string;
   password: string;
   displayName: string;
-  workspaceName: string;
 }
 
 export interface LoginInput {
@@ -656,34 +607,8 @@ export interface LoginInput {
   password: string;
 }
 
-export interface RegisterInput {
-  username: string;
-  password: string;
-  displayName: string;
-  workspaceName: string;
-  workspaceCode: string;
-  workspaceDescription?: string;
-}
-
-export interface WorkspaceMember {
-  userId: string;
-  username: string;
-  displayName: string;
-  status: AuthUser['status'];
-  role: WorkspaceRole;
-  joinedAt: string;
-}
-
-export interface CreateWorkspaceMemberInput {
-  username: string;
-  password: string;
-  displayName: string;
-  role: Exclude<WorkspaceRole, 'OWNER'>;
-}
-
 export interface AuditLog {
   id: string;
-  workspaceId: string | null;
   operatorId: string | null;
   operatorName: string | null;
   action: string;

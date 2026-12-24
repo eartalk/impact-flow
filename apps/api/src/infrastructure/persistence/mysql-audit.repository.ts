@@ -11,7 +11,6 @@ import { mysqlDateTimeToIso } from './mysql-datetime';
 
 type AuditRow = RowDataPacket & {
   id: string;
-  workspace_id: string | null;
   operator_id: string | null;
   operator_name: string | null;
   action: string;
@@ -32,11 +31,10 @@ export class MysqlAuditRepository implements AuditRepository {
     const db = await this.database.connection();
     await db.execute(
       `INSERT INTO audit_log
-       (id, workspace_id, operator_id, action, resource_type, resource_id, detail, ip_address)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, operator_id, action, resource_type, resource_id, detail, ip_address)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         randomUUID(),
-        input.workspaceId ?? null,
         input.operatorId ?? null,
         input.action,
         input.resourceType ?? null,
@@ -47,15 +45,14 @@ export class MysqlAuditRepository implements AuditRepository {
     );
   }
 
-  async list(query: AuditLogQuery, workspaceId: string): Promise<AuditLogPage> {
+  async list(query: AuditLogQuery): Promise<AuditLogPage> {
     const db = await this.database.connection();
     const page = Math.max(1, query.page ?? 1);
     const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
     const offset = (page - 1) * pageSize;
 
-    // 工作空间条件恒定存在，避免跨空间读到其他租户的操作记录
-    const conditions: string[] = ['a.workspace_id = ?'];
-    const values: Array<string> = [workspaceId];
+    const conditions: string[] = [];
+    const values: Array<string> = [];
     if (query.action) {
       conditions.push('a.action = ?');
       values.push(query.action);
@@ -76,7 +73,7 @@ export class MysqlAuditRepository implements AuditRepository {
       conditions.push('a.created_at <= ?');
       values.push(query.to);
     }
-    const where = `WHERE ${conditions.join(' AND ')}`;
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const [counts] = await db.query<CountRow[]>(
       `SELECT COUNT(*) AS total FROM audit_log a ${where}`,
@@ -85,7 +82,7 @@ export class MysqlAuditRepository implements AuditRepository {
     const total = Number(counts[0]?.total ?? 0);
 
     const [rows] = await db.query<AuditRow[]>(
-      `SELECT a.id, a.workspace_id, a.operator_id, u.display_name AS operator_name,
+      `SELECT a.id, a.operator_id, u.display_name AS operator_name,
               a.action, a.resource_type, a.resource_id, a.detail, a.ip_address,
               a.created_at
        FROM audit_log a
@@ -120,7 +117,6 @@ export class MysqlAuditRepository implements AuditRepository {
     }
     return {
       id: row.id,
-      workspaceId: row.workspace_id,
       operatorId: row.operator_id,
       operatorName: row.operator_name,
       action: row.action,

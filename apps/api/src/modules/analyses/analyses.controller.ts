@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common
 import { AnalysesService } from './analyses.service';
 import { CreateAnalysisDto } from './dto/create-analysis.dto';
 import { ListAnalysisLogsDto } from './dto/list-analysis-logs.dto';
-import { CurrentSession, Roles } from '../auth/auth.decorators';
+import { CurrentSession } from '../auth/auth.decorators';
 import type { AuthSession } from '@impact-flow/contracts';
 import { UpdateRegressionFeedbackDto } from './dto/update-regression-feedback.dto';
 
@@ -11,34 +11,31 @@ export class AnalysesController {
   constructor(private readonly analyses: AnalysesService) {}
 
   @Get()
-  list(@CurrentSession() session: AuthSession) {
-    return this.analyses.list(session.workspace.id);
+  list() {
+    return this.analyses.list();
   }
 
   @Get('logs')
-  listLogs(@Query() query: ListAnalysisLogsDto, @CurrentSession() session: AuthSession) {
-    return this.analyses.listLogs(query, session.workspace.id);
+  listLogs(@Query() query: ListAnalysisLogsDto) {
+    return this.analyses.listLogs(query);
   }
 
   @Get(':id')
-  get(@Param('id') id: string, @CurrentSession() session: AuthSession) {
-    return this.analyses.get(id, session.workspace.id);
+  get(@Param('id') id: string) {
+    return this.analyses.get(id);
   }
 
   @Post()
-  @Roles('OWNER', 'ADMIN', 'MEMBER')
-  create(@Body() input: CreateAnalysisDto, @CurrentSession() session: AuthSession) {
-    return this.analyses.create(input.projectId, session.workspace.id);
+  create(@Body() input: CreateAnalysisDto) {
+    return this.analyses.create(input.projectId);
   }
 
   @Post(':id/rerun')
-  @Roles('OWNER', 'ADMIN', 'MEMBER')
-  rerun(@Param('id') id: string, @CurrentSession() session: AuthSession) {
-    return this.analyses.rerun(id, session.workspace.id);
+  rerun(@Param('id') id: string) {
+    return this.analyses.rerun(id);
   }
 
   @Patch(':id/regression-targets/:targetId/feedback')
-  @Roles('OWNER', 'ADMIN', 'MEMBER')
   updateRegressionFeedback(
     @Param('id') id: string,
     @Param('targetId') targetId: string,
@@ -49,9 +46,7 @@ export class AnalysesController {
       id,
       targetId,
       input,
-      session.workspace.id,
       session.user,
     );
   }
-
 }

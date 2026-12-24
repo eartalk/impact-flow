@@ -58,7 +58,7 @@ export class OpenAiCompatibleAnalysisAdapter implements AiAnalyzerGateway {
   ) {}
 
   async analyze(input: AiAnalysisInput): Promise<AiAnalysisResult> {
-    const settings = await this.activeSettings(input.workspaceId);
+    const settings = await this.activeSettings();
     if (!settings) return this.disabledResult();
     const { model, maxFiles, maxSymbols } = settings;
     const batches = this.batchPlanner.plan(input, maxFiles, maxSymbols);
@@ -563,8 +563,8 @@ export class OpenAiCompatibleAnalysisAdapter implements AiAnalyzerGateway {
       .slice(0, maxItems);
   }
 
-  private async activeSettings(workspaceId: string) {
-    const saved = await this.configurations.findDefault(workspaceId);
+  private async activeSettings() {
+    const saved = await this.configurations.findDefault();
     if (!saved?.enabled) return null;
     return {
       baseUrl: saved.baseUrl,

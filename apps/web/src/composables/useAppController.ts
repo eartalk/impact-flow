@@ -3,7 +3,6 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import type {
   AnalysisTask,
   AnalysisExecutionLog,
-  AuditLog,
   AutomationConfig,
   AiProviderConfig,
   AiProviderConnectionTest,
@@ -16,28 +15,16 @@ import type {
   PendingNotificationConfig,
   Project,
   RepositoryConnectionTest,
-  CreateWorkspaceMemberInput,
-  WorkspaceMember,
-  WorkspaceOverview,
-  WorkspaceRole,
 } from "@impact-flow/contracts";
-import { api, bumpWorkspaceGeneration, WorkspaceSwitchedError } from "../api";
+import { api } from "../api";
 import { useAuthSession } from "./useAuthSession";
-import {
-  useWorkspaceManagementState,
-  type WorkspaceSettingsTab,
-} from "./useWorkspaceManagementState";
 
-/**
- * 统一错误提示。
- * 切换工作空间导致的响应丢弃属于预期行为，静默忽略，不打扰用户。
- */
 function notifyError(error: unknown, fallback: string) {
-  if (error instanceof WorkspaceSwitchedError) return;
   ElMessage.error(error instanceof Error ? error.message : fallback);
 }
 
-export function useWorkspaceController() {
+export function useAppController() {
+
 const projects = ref<Project[]>([]);
 const analyses = ref<AnalysisTask[]>([]);
 const loading = ref(false);
@@ -46,13 +33,7 @@ type LogsTab = "CHANGE_ANALYSIS" | "NOTIFICATION";
 
 const LOGS_PAGE_SIZE = 10;
 
-type ActiveView =
-  | "analysis"
-  | "services"
-  | "base-config"
-  | "logs"
-  | "members"
-  | "workspace-settings";
+type ActiveView = "analysis" | "services" | "base-config" | "logs";
 
 const activeView = ref<ActiveView>("analysis");
 const editingProjectId = ref<string | null>(null);
@@ -103,23 +84,6 @@ const testingPendingNotification = ref(false);
 const automationConfig = ref<AutomationConfig | null>(null);
 const automationConfigLoading = ref(false);
 const savingAutomationConfig = ref(false);
-const membersLoading = ref(false);
-const members = ref<WorkspaceMember[]>([]);
-const memberCreating = ref(false);
-const removingMemberId = ref<string | null>(null);
-const disablingMemberId = ref<string | null>(null);
-const resetPasswordVisible = ref(false);
-const resetPasswordForm = reactive({ userId: "", password: "" });
-const resettingPassword = ref(false);
-const auditLogs = ref<AuditLog[]>([]);
-const auditLoading = ref(false);
-const auditFilters = reactive<{ action: string; operatorId: string }>({
-  action: "",
-  operatorId: "",
-});
-const auditPage = ref(1);
-const auditTotal = ref(0);
-const auditTotalPages = ref(1);
 let projectRefreshTimer: ReturnType<typeof setInterval> | undefined;
 let analysisPollTimer: ReturnType<typeof setInterval> | undefined;
 let analysisPollInFlight = false;
@@ -154,71 +118,24 @@ const automationForm = reactive({
   autoChangeAnalysisEnabled: false,
 });
 
-const memberForm = reactive<CreateWorkspaceMemberInput>({
-  username: "",
-  password: "",
-  displayName: "",
-  role: "MEMBER",
-});
 
 const {
   authLoading,
   authSubmitting,
   bootstrapRequired,
-  authMode,
   currentSession,
   loginForm,
-  registerAccountForm,
-  registerWorkspaceForm,
   bootstrapForm,
   initializeAuth,
   submitAuth,
-  openRegistration,
-  showLogin,
-  continueRegistration,
-  backToRegisterAccount,
-  submitRegistration,
   logout,
 } = useAuthSession({
   loadData: () => loadData(),
-  loadWorkspaces: () => loadWorkspaces(),
-  loadWorkspaceCreationPolicy: () => loadWorkspaceCreationPolicy(),
   startBackgroundTasks,
   stopBackgroundTasks,
-  resetWorkspaceScopedState,
-  clearWorkspaces: () => {
-    workspaces.value = [];
-  },
+  resetState,
   notifyError,
 });
-
-const {
-  workspaces,
-  workspacesLoading,
-  workspaceCreationPolicy,
-  switchingWorkspaceId,
-  workspaceDialogVisible,
-  savingWorkspace,
-  workspaceSettingsTab,
-  savingWorkspaceSettings,
-  archivingWorkspace,
-  restoringWorkspace,
-  archiveConfirmName,
-  workspaceForm,
-  workspaceSettingsForm,
-  isCurrentWorkspaceArchived,
-  currentWorkspace,
-  canManageWorkspace,
-} = useWorkspaceManagementState(currentSession);
-
-const canManageMembers = computed(() =>
-  ["OWNER", "ADMIN"].includes(currentSession.value?.workspace.role ?? ""),
-);
-const memberFormValid = computed(() =>
-  memberForm.displayName.trim().length > 0 &&
-  /^[a-zA-Z0-9_.@-]{3,100}$/.test(memberForm.username.trim()) &&
-  memberForm.password.length >= 8,
-);
 
 function startBackgroundTasks() {
   if (!projectRefreshTimer) {
@@ -242,32 +159,7 @@ function stopBackgroundTasks() {
   analysisPollTimer = undefined;
 }
 
-async function loadWorkspaces() {
-  workspacesLoading.value = true;
-  try {
-    workspaces.value = await api.listWorkspaces();
-  } catch (error) {
-    notifyError(error, "工作空间加载失败");
-  } finally {
-    workspacesLoading.value = false;
-  }
-}
-
-async function loadWorkspaceCreationPolicy() {
-  try {
-    workspaceCreationPolicy.value = await api.getWorkspaceCreationPolicy();
-  } catch (error) {
-    // 拿不到策略时保守处理：不展示创建入口，但不影响页面其他功能
-    workspaceCreationPolicy.value = { mode: "DISABLED", allowed: false };
-    notifyError(error, "工作空间创建策略加载失败");
-  }
-}
-
-/**
- * 切换工作空间后必须清空所有按空间隔离的页面状态。
- * 任何残留都可能让用户在新空间看到旧空间的数据。
- */
-function resetWorkspaceScopedState() {
+function resetState() {
   stopBackgroundTasks();
   projects.value = [];
   analyses.value = [];
@@ -299,370 +191,6 @@ function resetWorkspaceScopedState() {
   aiConfigDialogVisible.value = false;
   pendingNotificationConfig.value = null;
   automationConfig.value = null;
-  members.value = [];
-  auditLogs.value = [];
-  auditTotal.value = 0;
-  auditPage.value = 1;
-  auditTotalPages.value = 1;
-  auditFilters.action = "";
-  auditFilters.operatorId = "";
-  workspaceSettingsTab.value = "profile";
-}
-
-/**
- * 切换工作空间。
- *
- * 关键顺序：先停轮询 → 递增 generation 使在途响应全部失效 → 再发切换请求 →
- * 清空旧状态 → 加载新空间数据 → 重启轮询。
- * generation 必须在切换请求之前递增，否则旧空间在途请求的响应会覆盖新状态。
- */
-async function switchWorkspace(target: WorkspaceOverview) {
-  if (switchingWorkspaceId.value) return;
-  if (target.id === currentSession.value?.workspace.id) return;
-
-  switchingWorkspaceId.value = target.id;
-  stopBackgroundTasks();
-  bumpWorkspaceGeneration();
-  try {
-    const session = await api.switchWorkspace(target.id);
-    currentSession.value = session;
-    resetWorkspaceScopedState();
-    activeView.value = "analysis";
-    await Promise.all([loadData(), loadWorkspaces()]);
-    startBackgroundTasks();
-    ElMessage.success(`已切换到「${session.workspace.name}」`);
-  } catch (error) {
-    notifyError(error, "切换工作空间失败");
-    // 切换失败时用服务端真实会话兜底，避免前端状态与 Cookie 不一致
-    try {
-      currentSession.value = await api.getCurrentSession();
-      await loadData();
-      startBackgroundTasks();
-    } catch {
-      currentSession.value = null;
-    }
-  } finally {
-    switchingWorkspaceId.value = null;
-  }
-}
-
-function openCreateWorkspace() {
-  workspaceForm.name = "";
-  workspaceForm.code = "";
-  workspaceForm.description = "";
-  workspaceDialogVisible.value = true;
-}
-
-async function createWorkspace() {
-  savingWorkspace.value = true;
-  stopBackgroundTasks();
-  bumpWorkspaceGeneration();
-  try {
-    const { workspace } = await api.createWorkspace({
-      name: workspaceForm.name,
-      code: workspaceForm.code,
-      description: workspaceForm.description || undefined,
-    });
-    currentSession.value = await api.getCurrentSession();
-    resetWorkspaceScopedState();
-    workspaceDialogVisible.value = false;
-    activeView.value = "analysis";
-    await Promise.all([loadData(), loadWorkspaces()]);
-    startBackgroundTasks();
-    ElMessage.success(`工作空间「${workspace.name}」已创建并切换`);
-  } catch (error) {
-    notifyError(error, "创建工作空间失败");
-    startBackgroundTasks();
-  } finally {
-    savingWorkspace.value = false;
-  }
-}
-
-function openWorkspaceSettings(tab: WorkspaceSettingsTab = "profile") {
-  const current = workspaces.value.find(
-    (item) => item.id === currentSession.value?.workspace.id,
-  );
-  workspaceSettingsForm.name = current?.name ?? currentSession.value?.workspace.name ?? "";
-  workspaceSettingsForm.description = current?.description ?? "";
-  activeView.value = "workspace-settings";
-  workspaceSettingsTab.value = tab;
-  // 审计日志仅管理者可见，普通成员切进来时自动落回基本信息
-  if (tab === "audit" && !canManageWorkspace.value) {
-    workspaceSettingsTab.value = "profile";
-  }
-  if (workspaceSettingsTab.value === "audit" && !auditLogs.value.length) {
-    void loadAuditLogs(true);
-  }
-}
-
-function changeWorkspaceSettingsTab(tab: WorkspaceSettingsTab) {
-  workspaceSettingsTab.value = tab;
-  if (tab === "audit" && !auditLogs.value.length) {
-    void loadAuditLogs(true);
-  }
-}
-
-async function saveWorkspaceSettings() {
-  savingWorkspaceSettings.value = true;
-  try {
-    await api.updateCurrentWorkspace({
-      name: workspaceSettingsForm.name,
-      description: workspaceSettingsForm.description,
-    });
-    await Promise.all([loadWorkspaces(), refreshCurrentSession()]);
-    ElMessage.success("工作空间信息已更新");
-  } catch (error) {
-    notifyError(error, "更新工作空间失败");
-  } finally {
-    savingWorkspaceSettings.value = false;
-  }
-}
-
-async function refreshCurrentSession() {
-  try {
-    currentSession.value = await api.getCurrentSession();
-  } catch (error) {
-    notifyError(error, "会话刷新失败");
-  }
-}
-
-async function archiveWorkspace() {
-  const name = currentSession.value?.workspace.name ?? "";
-  if (archiveConfirmName.value.trim() !== name) {
-    ElMessage.warning(`请输入工作空间名称「${name}」以确认归档`);
-    return;
-  }
-  archivingWorkspace.value = true;
-  try {
-    await api.archiveCurrentWorkspace();
-    await Promise.all([loadWorkspaces(), refreshCurrentSession()]);
-    archiveConfirmName.value = "";
-    ElMessage.success("工作空间已归档，进入只读状态");
-  } catch (error) {
-    notifyError(error, "归档失败");
-  } finally {
-    archivingWorkspace.value = false;
-  }
-}
-
-async function restoreWorkspace() {
-  restoringWorkspace.value = true;
-  try {
-    await api.restoreWorkspace(currentSession.value!.workspace.id);
-    await Promise.all([loadWorkspaces(), refreshCurrentSession()]);
-    ElMessage.success("工作空间已恢复");
-  } catch (error) {
-    notifyError(error, "恢复失败");
-  } finally {
-    restoringWorkspace.value = false;
-  }
-}
-
-async function openMembers() {
-  if (!canManageMembers.value) return;
-  activeView.value = "members";
-  membersLoading.value = true;
-  try {
-    await refreshMembers();
-  } catch (error) {
-    notifyError(error, "成员加载失败");
-  } finally {
-    membersLoading.value = false;
-  }
-}
-
-async function createMember() {
-  if (!memberForm.displayName.trim()) {
-    ElMessage.warning("请填写成员显示名称");
-    return false;
-  }
-  if (!/^[a-zA-Z0-9_.@-]{3,100}$/.test(memberForm.username.trim())) {
-    ElMessage.warning("登录账号至少 3 位，只能使用字母、数字及 . _ @ -");
-    return false;
-  }
-  if (memberForm.password.length < 8) {
-    ElMessage.warning("成员初始密码至少需要 8 个字符");
-    return false;
-  }
-  memberCreating.value = true;
-  try {
-    await api.createMember(memberForm);
-    members.value = await api.listMembers();
-    Object.assign(memberForm, {
-      username: "",
-      password: "",
-      displayName: "",
-      role: "MEMBER",
-    });
-    ElMessage.success("成员已创建");
-    return true;
-  } catch (error) {
-    notifyError(error, "成员创建失败");
-    return false;
-  } finally {
-    memberCreating.value = false;
-  }
-}
-
-async function refreshMembers() {
-  members.value = await api.listMembers();
-}
-
-async function removeMember(member: WorkspaceMember) {
-  try {
-    await ElMessageBox.confirm(
-      `移除后「${member.displayName}」将立即失去本工作空间的访问权限，并被迫重新登录。`,
-      "移除成员",
-      { confirmButtonText: "确认移除", cancelButtonText: "取消", type: "warning" },
-    );
-  } catch {
-    return;
-  }
-  removingMemberId.value = member.userId;
-  try {
-    const result = await api.removeMember(member.userId);
-    await refreshMembers();
-    ElMessage.success(
-      result.revokedSessions > 0
-        ? `已移除该成员，并撤销 ${result.revokedSessions} 个登录会话`
-        : "已移除该成员",
-    );
-  } catch (error) {
-    notifyError(error, "移除成员失败");
-  } finally {
-    removingMemberId.value = null;
-  }
-}
-
-async function disableMember(member: WorkspaceMember) {
-  try {
-    await ElMessageBox.confirm(
-      `停用后「${member.displayName}」将无法登录，其在所有工作空间下的会话都会被撤销。`,
-      "停用账号",
-      { confirmButtonText: "确认停用", cancelButtonText: "取消", type: "warning" },
-    );
-  } catch {
-    return;
-  }
-  disablingMemberId.value = member.userId;
-  try {
-    const result = await api.disableMember(member.userId);
-    await refreshMembers();
-    ElMessage.success(
-      result.revokedSessions > 0
-        ? `账号已停用，撤销 ${result.revokedSessions} 个会话`
-        : "账号已停用",
-    );
-  } catch (error) {
-    notifyError(error, "停用失败");
-  } finally {
-    disablingMemberId.value = null;
-  }
-}
-
-async function restoreMember(member: WorkspaceMember) {
-  try {
-    await api.restoreMember(member.userId);
-    await refreshMembers();
-    ElMessage.success("账号已恢复");
-  } catch (error) {
-    notifyError(error, "恢复失败");
-  }
-}
-
-function openResetPassword(member: WorkspaceMember) {
-  resetPasswordForm.userId = member.userId;
-  resetPasswordForm.password = "";
-  resetPasswordVisible.value = true;
-}
-
-async function submitResetPassword() {
-  if (resetPasswordForm.password.length < 8) {
-    ElMessage.warning("新密码至少 8 位");
-    return;
-  }
-  resettingPassword.value = true;
-  try {
-    await api.resetMemberPassword(resetPasswordForm.userId, resetPasswordForm.password);
-    resetPasswordVisible.value = false;
-    resetPasswordForm.password = "";
-    ElMessage.success("密码已重置，对方需要重新登录");
-  } catch (error) {
-    notifyError(error, "重置密码失败");
-  } finally {
-    resettingPassword.value = false;
-  }
-}
-
-async function loadAuditLogs(resetPage = false) {
-  if (resetPage) auditPage.value = 1;
-  auditLoading.value = true;
-  try {
-    const result = await api.listAuditLogs({
-      page: auditPage.value,
-      pageSize: 20,
-      action: auditFilters.action || undefined,
-      operatorId: auditFilters.operatorId || undefined,
-    });
-    auditLogs.value = result.items;
-    auditTotal.value = result.total;
-    auditTotalPages.value = result.totalPages;
-  } catch (error) {
-    notifyError(error, "审计日志加载失败");
-  } finally {
-    auditLoading.value = false;
-  }
-}
-
-function changeAuditPage(page: number) {
-  if (page < 1 || page > auditTotalPages.value) return;
-  auditPage.value = page;
-  void loadAuditLogs();
-}
-
-function resetAuditFilters() {
-  auditFilters.action = "";
-  auditFilters.operatorId = "";
-  void loadAuditLogs(true);
-}
-
-const AUDIT_ACTION_LABELS: Record<string, string> = {
-  USER_LOGIN: "登录",
-  USER_LOGOUT: "退出登录",
-  SYSTEM_BOOTSTRAPPED: "系统初始化",
-  WORKSPACE_CREATED: "创建工作空间",
-  WORKSPACE_UPDATED: "修改工作空间",
-  WORKSPACE_SWITCHED: "切换工作空间",
-  MEMBER_CREATED: "创建成员",
-  MEMBER_REMOVED: "移除成员",
-  MEMBER_ROLE_UPDATED: "调整成员角色",
-};
-
-const auditActionOptions = computed(() =>
-  Object.entries(AUDIT_ACTION_LABELS).map(([value, label]) => ({ value, label })),
-);
-
-function auditActionLabel(action: string) {
-  return AUDIT_ACTION_LABELS[action] ?? action;
-}
-
-function auditDetailText(detail: Record<string, unknown> | null) {
-  if (!detail) return "—";
-  const parts = Object.entries(detail)
-    .filter(([, value]) => value !== null && value !== undefined)
-    .map(([key, value]) => `${key}=${String(value)}`);
-  return parts.length ? parts.join(" · ") : "—";
-}
-
-const ROLE_LABELS: Record<WorkspaceRole, string> = {
-  OWNER: "所有者",
-  ADMIN: "管理员",
-  MEMBER: "成员",
-  VIEWER: "只读",
-};
-
-function roleLabel(role: WorkspaceRole) {
-  return ROLE_LABELS[role] ?? role;
 }
 
 const latestAnalysisByProject = computed(() => {
@@ -1598,71 +1126,13 @@ onBeforeUnmount(() => {
     authLoading,
     authSubmitting,
     bootstrapRequired,
-    authMode,
     currentSession,
-    membersLoading,
-    members,
-    memberCreating,
     form,
     aiForm,
     pendingNotificationForm,
     automationForm,
     loginForm,
-    registerAccountForm,
-    registerWorkspaceForm,
     bootstrapForm,
-    memberForm,
-    canManageMembers,
-    memberFormValid,
-    removingMemberId,
-    removeMember,
-    roleLabel,
-    disablingMemberId,
-    resetPasswordVisible,
-    resetPasswordForm,
-    resettingPassword,
-    disableMember,
-    restoreMember,
-    openResetPassword,
-    submitResetPassword,
-    auditLogs,
-    auditLoading,
-    auditFilters,
-    auditPage,
-    auditTotal,
-    auditTotalPages,
-    auditActionOptions,
-    auditActionLabel,
-    auditDetailText,
-    loadAuditLogs,
-    changeAuditPage,
-    resetAuditFilters,
-    workspaces,
-    workspacesLoading,
-    workspaceCreationPolicy,
-    switchingWorkspaceId,
-    workspaceDialogVisible,
-    savingWorkspace,
-    workspaceSettingsTab,
-    changeWorkspaceSettingsTab,
-    archivingWorkspace,
-    restoringWorkspace,
-    archiveConfirmName,
-    isCurrentWorkspaceArchived,
-    archiveWorkspace,
-    restoreWorkspace,
-    savingWorkspaceSettings,
-    workspaceForm,
-    workspaceSettingsForm,
-    currentWorkspace,
-    canManageWorkspace,
-    loadWorkspaces,
-    loadWorkspaceCreationPolicy,
-    switchWorkspace,
-    openCreateWorkspace,
-    createWorkspace,
-    openWorkspaceSettings,
-    saveWorkspaceSettings,
     latestAnalysisByProject,
     shortCommit,
     logsStatusOptions,
@@ -1672,14 +1142,7 @@ onBeforeUnmount(() => {
     stopBackgroundTasks,
     initializeAuth,
     submitAuth,
-    openRegistration,
-    showLogin,
-    continueRegistration,
-    backToRegisterAccount,
-    submitRegistration,
     logout,
-    openMembers,
-    createMember,
     loadData,
     loadAiConfigs,
     loadPendingNotificationConfig,
@@ -1745,4 +1208,4 @@ onBeforeUnmount(() => {
   };
 }
 
-export type WorkspaceController = ReturnType<typeof useWorkspaceController>;
+export type AppController = ReturnType<typeof useAppController>;

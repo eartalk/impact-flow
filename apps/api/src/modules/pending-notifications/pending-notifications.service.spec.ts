@@ -27,7 +27,7 @@ class FakeRepository implements PendingNotificationRepository {
     return this.config;
   }
 
-  async saveConfig(_workspaceId: string, input: {
+  async saveConfig(input: {
     enabled: boolean;
     webhookEncrypted?: string;
     webhookHint?: string;
@@ -61,14 +61,13 @@ class FakeRepository implements PendingNotificationRepository {
     this.deliveries.push(input);
   }
 
-  lastQuery: { workspaceId: string; query: NotificationDeliveryLogQuery } | null =
+  lastQuery: { query: NotificationDeliveryLogQuery } | null =
     null;
 
   async listDeliveries(
-    workspaceId: string,
     query: NotificationDeliveryLogQuery,
   ): Promise<NotificationDeliveryLogPage> {
-    this.lastQuery = { workspaceId, query };
+    this.lastQuery = { query };
     return { items: [], total: 0, page: 1, pageSize: 10, totalPages: 1 };
   }
 }
@@ -98,7 +97,6 @@ describe('PendingNotificationsService', () => {
     return {
       project: {
         id: 'project-1',
-        workspaceId: 'workspace-1',
         name: '工地服务',
         code: 'worksite',
         repositoryUrl: 'git@example.com:worksite.git',
@@ -128,7 +126,7 @@ describe('PendingNotificationsService', () => {
   }
 
   async function enableNotifications(service: PendingNotificationsService) {
-    await service.updateConfig('workspace-1', {
+    await service.updateConfig({
       enabled: true,
       dingTalkWebhook: webhook,
     });
@@ -136,14 +134,14 @@ describe('PendingNotificationsService', () => {
 
   it('requires a webhook before enabling notifications', async () => {
     const { service } = setup();
-    await expect(service.updateConfig('workspace-1', { enabled: true })).rejects.toThrow(
+    await expect(service.updateConfig({ enabled: true })).rejects.toThrow(
       '开启待检测通知前请先填写钉钉 Webhook',
     );
   });
 
   it('stores a masked encrypted webhook', async () => {
     const { service, repository } = setup();
-    const result = await service.updateConfig('workspace-1', {
+    const result = await service.updateConfig({
       enabled: true,
       dingTalkWebhook: webhook,
     });
@@ -217,7 +215,7 @@ describe('PendingNotificationsService', () => {
     );
   });
 
-  it('forwards delivery log filters and workspace scope to the repository', async () => {
+  it('forwards delivery log filters to the repository', async () => {
     const { service, repository } = setup();
     const query: NotificationDeliveryLogQuery = {
       page: 2,
@@ -226,8 +224,8 @@ describe('PendingNotificationsService', () => {
       status: 'FAILED',
     };
 
-    await service.listDeliveries('workspace-1', query);
+    await service.listDeliveries(query);
 
-    expect(repository.lastQuery).toEqual({ workspaceId: 'workspace-1', query });
+    expect(repository.lastQuery).toEqual({ query });
   });
 });

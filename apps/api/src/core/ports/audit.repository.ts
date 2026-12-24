@@ -3,7 +3,6 @@ import type { AuditLogPage, AuditLogQuery } from '@impact-flow/contracts';
 export const AUDIT_REPOSITORY = Symbol('AUDIT_REPOSITORY');
 
 export interface AuditWriteInput {
-  workspaceId?: string | null;
   operatorId?: string | null;
   action: string;
   resourceType?: string | null;
@@ -19,9 +18,9 @@ export interface AuditWriteInput {
 
 /**
  * 审计日志读写。
- * 与身份、工作空间仓储分开，因为审计是横跨所有资源的独立关注点。
+ * 与身份仓储分开，因为审计是横跨所有资源的独立关注点。
  */
 export interface AuditRepository {
   write(input: AuditWriteInput): Promise<void>;
-  list(query: AuditLogQuery, workspaceId: string): Promise<AuditLogPage>;
+  list(query: AuditLogQuery): Promise<AuditLogPage>;
 }

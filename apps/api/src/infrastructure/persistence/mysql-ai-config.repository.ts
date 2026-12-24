@@ -14,7 +14,6 @@ import { mysqlDateTimeToIso } from './mysql-datetime';
 
 type AiConfigRow = RowDataPacket & {
   id: string;
-  workspace_id: string;
   name: string;
   base_url: string;
   api_key_encrypted: string;
@@ -34,38 +33,34 @@ type AiConfigRow = RowDataPacket & {
 export class MysqlAiConfigRepository implements AiConfigRepository {
   constructor(private readonly database: DatabaseService) {}
 
-  async findAll(workspaceId: string) {
+  async findAll() {
     const db = await this.database.connection();
     const [rows] = await db.query<AiConfigRow[]>(
-      `SELECT * FROM ai_provider_config WHERE workspace_id = ?
-       ORDER BY is_default DESC, created_at DESC`,
-      [workspaceId],
+      'SELECT * FROM ai_provider_config ORDER BY is_default DESC, created_at DESC',
     );
     return rows.map((row) => this.map(row));
   }
 
-  async findById(id: string, workspaceId: string) {
+  async findById(id: string) {
     const db = await this.database.connection();
     const [rows] = await db.query<AiConfigRow[]>(
-      'SELECT * FROM ai_provider_config WHERE id = ? AND workspace_id = ?',
-      [id, workspaceId],
+      'SELECT * FROM ai_provider_config WHERE id = ?',
+      [id],
     );
     return rows[0] ? this.map(rows[0]) : null;
   }
 
-  async findDefault(workspaceId: string) {
+  async findDefault() {
     const db = await this.database.connection();
     const [rows] = await db.query<AiConfigRow[]>(
       `SELECT * FROM ai_provider_config
-       WHERE workspace_id = ? AND is_default = 1
+       WHERE is_default = 1
        ORDER BY updated_at DESC LIMIT 1`,
-      [workspaceId],
     );
     return rows[0] ? this.map(rows[0]) : null;
   }
 
   async create(
-    workspaceId: string,
     input: Omit<CreateAiProviderConfigInput, 'apiKey'> & {
       apiKeyEncrypted: string;
       apiKeyHint: string;
@@ -77,19 +72,15 @@ export class MysqlAiConfigRepository implements AiConfigRepository {
     try {
       await connection.beginTransaction();
       if (input.isDefault) {
-        await connection.execute(
-          'UPDATE ai_provider_config SET is_default = 0 WHERE workspace_id = ?',
-          [workspaceId],
-        );
+        await connection.execute('UPDATE ai_provider_config SET is_default = 0');
       }
       await connection.execute(
         `INSERT INTO ai_provider_config
-         (id, workspace_id, name, base_url, api_key_encrypted, api_key_hint, model, api_format, enabled,
+         (id, name, base_url, api_key_encrypted, api_key_hint, model, api_format, enabled,
           is_default, timeout_ms, max_files, max_symbols)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
-          workspaceId,
           input.name,
           input.baseUrl,
           input.apiKeyEncrypted,
@@ -104,7 +95,7 @@ export class MysqlAiConfigRepository implements AiConfigRepository {
         ],
       );
       await connection.commit();
-      return (await this.findById(id, workspaceId))!;
+      return (await this.findById(id))!;
     } catch (error) {
       await connection.rollback();
       throw error;
@@ -115,7 +106,6 @@ export class MysqlAiConfigRepository implements AiConfigRepository {
 
   async update(
     id: string,
-    workspaceId: string,
     input: Omit<UpdateAiProviderConfigInput, 'apiKey'> & {
       apiKeyEncrypted?: string;
       apiKeyHint?: string;
@@ -127,8 +117,8 @@ export class MysqlAiConfigRepository implements AiConfigRepository {
       await connection.beginTransaction();
       if (input.isDefault) {
         await connection.execute(
-          'UPDATE ai_provider_config SET is_default = 0 WHERE workspace_id = ? AND id <> ?',
-          [workspaceId, id],
+          'UPDATE ai_provider_config SET is_default = 0 WHERE id <> ?',
+          [id],
         );
       }
       const fields: string[] = [];
@@ -158,12 +148,12 @@ export class MysqlAiConfigRepository implements AiConfigRepository {
       if (fields.length) {
         values.push(id);
         await connection.execute(
-          `UPDATE ai_provider_config SET ${fields.join(', ')} WHERE id = ? AND workspace_id = ?`,
-          [...values, workspaceId],
+          `UPDATE ai_provider_config SET ${fields.join(', ')} WHERE id = ?`,
+          values,
         );
       }
       await connection.commit();
-      return this.findById(id, workspaceId);
+      return this.findById(id);
     } catch (error) {
       await connection.rollback();
       throw error;
@@ -172,11 +162,11 @@ export class MysqlAiConfigRepository implements AiConfigRepository {
     }
   }
 
-  async remove(id: string, workspaceId: string) {
+  async remove(id: string) {
     const db = await this.database.connection();
     const [result] = await db.execute(
-      'DELETE FROM ai_provider_config WHERE id = ? AND workspace_id = ?',
-      [id, workspaceId],
+      'DELETE FROM ai_provider_config WHERE id = ?',
+      [id],
     );
     return 'affectedRows' in result && result.affectedRows > 0;
   }
@@ -184,7 +174,6 @@ export class MysqlAiConfigRepository implements AiConfigRepository {
   private map(row: AiConfigRow): StoredAiProviderConfig {
     return {
       id: row.id,
-      workspaceId: row.workspace_id,
       name: row.name,
       baseUrl: row.base_url,
       apiKeyEncrypted: row.api_key_encrypted,

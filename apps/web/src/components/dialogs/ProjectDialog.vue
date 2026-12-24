@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { useWorkspaceContext } from "../../workspace-context";
+import { useAppContext } from "../../app-context";
 
-const { dialogVisible, editingProjectId, savingProject, form, saveProject } = useWorkspaceContext();
+const { dialogVisible, editingProjectId, savingProject, form, saveProject } = useAppContext();
 </script>
 
 <template>

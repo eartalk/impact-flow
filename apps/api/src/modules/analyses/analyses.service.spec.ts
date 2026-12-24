@@ -21,7 +21,7 @@ describe('AnalysesService', () => {
       .spyOn(service as unknown as { enqueue(id: string): void }, 'enqueue')
       .mockImplementation(() => undefined);
 
-    await expect(service.rerun(source.id, 'workspace-1')).resolves.toBe(created);
+    await expect(service.rerun(source.id)).resolves.toBe(created);
     expect(analyses.create).toHaveBeenCalledWith(expect.objectContaining({
       projectId: source.projectId,
       baseCommit: source.baseCommit,
@@ -35,7 +35,7 @@ describe('AnalysesService', () => {
     const source = analysisTask({ status: 'READY', finishedAt: null });
     const completed = analysisTask({ status: 'SUCCESS' });
     const analyses = {
-      findByIdForWorkerTask: jest.fn().mockResolvedValue(source),
+      findById: jest.fn().mockResolvedValue(source),
       markRunning: jest.fn(),
       updateProgress: jest.fn(),
       complete: jest.fn().mockResolvedValue(completed),
@@ -78,10 +78,10 @@ describe('AnalysesService', () => {
     ]);
   });
 
-  it('captures only repositories returned for the task workspace', async () => {
+  it('captures all repositories as related context', async () => {
     const source = analysisTask({ status: 'READY' });
     const analyses = {
-      findByIdForWorkerTask: jest.fn().mockResolvedValue(source),
+      findById: jest.fn().mockResolvedValue(source),
       markRunning: jest.fn(),
       complete: jest.fn().mockResolvedValue(analysisTask()),
       fail: jest.fn(),
@@ -96,7 +96,7 @@ describe('AnalysesService', () => {
 
     await (service as unknown as { process(id: string): Promise<void> }).process(source.id);
 
-    expect(projects.findAll).toHaveBeenCalledWith('workspace-1');
+    expect(projects.findAll).toHaveBeenCalled();
     expect(symbols.analyzeRange).toHaveBeenCalledWith(expect.objectContaining({
       relatedRepositories: [{
         projectId: 'related', projectName: '关联前端', targetCommit: 'related-commit',
@@ -107,7 +107,7 @@ describe('AnalysesService', () => {
   it('skips Symbol and AI analysis when a change contains only ordinary documentation', async () => {
     const source = analysisTask({ status: 'READY', finishedAt: null });
     const analyses = {
-      findByIdForWorkerTask: jest.fn().mockResolvedValue(source),
+      findById: jest.fn().mockResolvedValue(source),
       markRunning: jest.fn(), updateProgress: jest.fn(),
       complete: jest.fn().mockImplementation(async (_id, result) => ({ ...source, ...result, status: 'SUCCESS' })),
       fail: jest.fn(),
@@ -148,7 +148,7 @@ describe('AnalysesService', () => {
   it('sends only business-relevant files to Symbol and AI analysis for mixed changes', async () => {
     const source = analysisTask({ status: 'READY', finishedAt: null });
     const analyses = {
-      findByIdForWorkerTask: jest.fn().mockResolvedValue(source),
+      findById: jest.fn().mockResolvedValue(source),
       markRunning: jest.fn(), updateProgress: jest.fn(),
       complete: jest.fn().mockResolvedValue(analysisTask({ status: 'SUCCESS' })),
       fail: jest.fn(),
@@ -204,12 +204,12 @@ describe('AnalysesService', () => {
     );
   });
 
-  it('lists workspace logs without requiring a project filter', async () => {
+  it('lists logs without requiring a project filter', async () => {
     const analyses = { listLogs: jest.fn().mockResolvedValue({ items: [], total: 0 }) };
     const projects = { findById: jest.fn() };
     const service = createService({ analyses, projects });
 
-    await service.listLogs({ type: 'CHANGE_ANALYSIS', status: 'FAILED' }, 'workspace-1');
+    await service.listLogs({ type: 'CHANGE_ANALYSIS', status: 'FAILED' });
 
     expect(projects.findById).not.toHaveBeenCalled();
     expect(analyses.listLogs).toHaveBeenCalled();
@@ -234,7 +234,7 @@ describe('AnalysesService', () => {
     const user = { id: 'user-1', username: 'tester', displayName: '测试同学', status: 'ACTIVE' as const };
 
     const confirmed = await service.updateRegressionFeedback(
-      source.id, 'target:order-submit', { decision: 'CONFIRMED' }, 'workspace-1', user,
+      source.id, 'target:order-submit', { decision: 'CONFIRMED' }, user,
     );
     expect(confirmed.regressionFeedback).toEqual([
       expect.objectContaining({
@@ -248,7 +248,7 @@ describe('AnalysesService', () => {
 
     analyses.findById.mockResolvedValue({ ...source, regressionFeedback: confirmed.regressionFeedback });
     const reset = await service.updateRegressionFeedback(
-      source.id, 'target:order-submit', { decision: 'PENDING' }, 'workspace-1', user,
+      source.id, 'target:order-submit', { decision: 'PENDING' }, user,
     );
     expect(reset.regressionFeedback).toEqual([]);
   });
@@ -266,9 +266,8 @@ function createService(overrides: Record<string, any> = {}) {
 
 function workerProjects(source: AnalysisTask) {
   return {
-    findByIdForWorkerTask: jest.fn().mockResolvedValue({
+    findById: jest.fn().mockResolvedValue({
       id: source.projectId,
-      workspaceId: 'workspace-1',
       name: source.projectName,
       repositoryUrl: 'https://example.test/repository.git',
       productionBranch: 'production',

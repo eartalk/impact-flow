@@ -5,7 +5,7 @@ describe('AutomationPoliciesService', () => {
     const policies = { findAll: jest.fn().mockResolvedValue([]) };
     const service = new AutomationPoliciesService(policies as never);
 
-    await expect(service.getConfig('workspace-1')).resolves.toEqual({
+    await expect(service.getConfig()).resolves.toEqual({
       autoInspectionEnabled: true,
       autoChangeAnalysisEnabled: false,
       updatedAt: null,
@@ -21,7 +21,7 @@ describe('AutomationPoliciesService', () => {
     const policies = { saveAll: jest.fn().mockResolvedValue(stored) };
     const service = new AutomationPoliciesService(policies as never);
 
-    await expect(service.updateConfig('workspace-1', 'user-1', {
+    await expect(service.updateConfig('user-1', {
       autoInspectionEnabled: true,
       autoChangeAnalysisEnabled: true,
     })).resolves.toEqual({
@@ -29,7 +29,7 @@ describe('AutomationPoliciesService', () => {
       autoChangeAnalysisEnabled: true,
       updatedAt: now,
     });
-    expect(policies.saveAll).toHaveBeenCalledWith('workspace-1', 'user-1', [
+    expect(policies.saveAll).toHaveBeenCalledWith('user-1', [
       { code: 'AUTO_VERSION_INSPECTION', enabled: true },
       { code: 'AUTO_CHANGE_ANALYSIS_AFTER_INSPECTION', enabled: true },
     ]);
@@ -38,7 +38,7 @@ describe('AutomationPoliciesService', () => {
   it('rejects automatic regression analysis when inspection is disabled', async () => {
     const service = new AutomationPoliciesService({} as never);
 
-    await expect(service.updateConfig('workspace-1', 'user-1', {
+    await expect(service.updateConfig('user-1', {
       autoInspectionEnabled: false,
       autoChangeAnalysisEnabled: true,
     })).rejects.toThrow('需要先开启自动巡检');

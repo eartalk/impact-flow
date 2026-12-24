@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowRight, ArrowUp, Refresh, Tickets } from '@element-plus/icons-vue';
-import { useWorkspaceContext } from '../workspace-context';
+import { useAppContext } from '../app-context';
 import AnalysisTaskProgress from '../components/analysis/AnalysisTaskProgress.vue';
 import RegressionPlanPanel from '../components/analysis/RegressionPlanPanel.vue';
 import AnalysisEvidencePanel from '../components/analysis/AnalysisEvidencePanel.vue';
@@ -33,7 +33,7 @@ const {
   rerunAnalysis,
   updateRegressionFeedback,
   refreshAnalysisStatus,
-} = useWorkspaceContext();
+} = useAppContext();
 </script>
 
 <template>

@@ -2,245 +2,124 @@ import { createHash } from 'node:crypto';
 import type { AuthSession } from '@impact-flow/contracts';
 import { AuthService } from './auth.service';
 
-const TOKEN = 'session-token-value';
-const TOKEN_HASH = createHash('sha256').update(TOKEN).digest('hex');
+const user = {
+  id: 'user-1',
+  username: 'admin',
+  passwordHash: 'hashed',
+  displayName: '管理员',
+  status: 'ACTIVE' as const,
+};
 
-function session(overrides: Partial<AuthSession> = {}): AuthSession {
+function newSession(): AuthSession {
   return {
     user: {
-      id: 'user-1',
-      username: 'tester',
-      displayName: '测试员',
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
       status: 'ACTIVE',
     },
-    workspace: {
-      id: 'workspace-1',
-      name: '默认空间',
-      code: 'default',
-      role: 'MEMBER',
-      status: 'ACTIVE',
-    },
-    ...overrides,
   };
 }
 
-describe('AuthService.switchWorkspace', () => {
+describe('AuthService', () => {
   function setup() {
     const identities = {
       hasUsers: jest.fn().mockResolvedValue(true),
-      findSession: jest.fn(),
-      createSession: jest.fn(),
-      createRegisteredOwner: jest.fn(),
-      switchSessionWorkspace: jest.fn().mockResolvedValue(undefined),
-      updateLastWorkspace: jest.fn().mockResolvedValue(undefined),
-      writeAudit: jest.fn().mockResolvedValue(undefined),
+      createInitialUser: jest.fn().mockResolvedValue(user),
+      findUserByUsername: jest.fn().mockResolvedValue(user),
+      createSession: jest.fn().mockResolvedValue(undefined),
+      findSession: jest.fn().mockResolvedValue(newSession()),
+      revokeSession: jest.fn().mockResolvedValue(undefined),
     };
-    const workspaces = { findForUser: jest.fn() };
     const audit = { write: jest.fn().mockResolvedValue(undefined) };
-    const passwords = { verify: jest.fn(), hash: jest.fn() };
-    const service = new AuthService(
-      identities as never,
-      workspaces as never,
-      audit as never,
-      passwords as never,
-    );
-    return { identities, workspaces, audit, passwords, service };
+    const passwords = {
+      verify: jest.fn().mockResolvedValue(true),
+      hash: jest.fn().mockResolvedValue('hashed'),
+    };
+    const service = new AuthService(identities as never, audit as never, passwords as never);
+    return { identities, audit, passwords, service };
   }
 
-  it('rejects switching to a workspace the user is not a member of', async () => {
-    const { identities, workspaces, audit, service } = setup();
-    identities.findSession.mockResolvedValue(session());
-    // 非成员与不存在统一返回 null，调用方回 404
-    workspaces.findForUser.mockResolvedValue(null);
-
-    await expect(
-      service.switchWorkspace(TOKEN, 'workspace-2'),
-    ).rejects.toThrow('工作空间不存在或你不是其成员');
-    expect(identities.switchSessionWorkspace).not.toHaveBeenCalled();
-  });
-
-  it('refuses to switch a non-owner into an archived workspace', async () => {
-    const { identities, workspaces, service } = setup();
-    identities.findSession.mockResolvedValue(session());
-    workspaces.findForUser.mockResolvedValue({
-      id: 'workspace-2',
-      status: 'ARCHIVED',
-      role: 'MEMBER',
-    });
-
-    await expect(
-      service.switchWorkspace(TOKEN, 'workspace-2'),
-    ).rejects.toThrow('工作空间已归档，仅所有者可以进入');
-    expect(identities.switchSessionWorkspace).not.toHaveBeenCalled();
-  });
-
-  it('allows the owner to switch into an archived workspace to restore it', async () => {
-    const { identities, workspaces, service } = setup();
-    identities.findSession
-      .mockResolvedValueOnce(session())
-      .mockResolvedValueOnce(
-        session({
-          workspace: {
-            id: 'workspace-2',
-            name: '测试团队',
-            code: 'qa-team',
-            role: 'OWNER',
-            status: 'ARCHIVED',
-          },
-        }),
-      );
-    workspaces.findForUser.mockResolvedValue({
-      id: 'workspace-2',
-      status: 'ARCHIVED',
-      role: 'OWNER',
-    });
-
-    const result = await service.switchWorkspace(TOKEN, 'workspace-2');
-
-    expect(identities.switchSessionWorkspace).toHaveBeenCalledWith(
-      TOKEN_HASH,
-      'workspace-2',
-    );
-    expect(result.workspace.id).toBe('workspace-2');
-    expect(result.workspace.status).toBe('ARCHIVED');
-  });
-
-  it('switches in place without rotating the session token', async () => {
-    const { identities, workspaces, audit, service } = setup();
-    identities.findSession
-      .mockResolvedValueOnce(session())
-      .mockResolvedValueOnce(
-        session({
-          workspace: {
-            id: 'workspace-2',
-            name: '测试团队',
-            code: 'qa-team',
-            role: 'OWNER',
-            status: 'ACTIVE',
-          },
-        }),
-      );
-    workspaces.findForUser.mockResolvedValue({ id: 'workspace-2', status: 'ACTIVE' });
-
-    const result = await service.switchWorkspace(TOKEN, 'workspace-2', '10.0.0.1');
-
-    // 关键：沿用同一个会话哈希，不签发新会话
-    expect(identities.switchSessionWorkspace).toHaveBeenCalledWith(
-      TOKEN_HASH,
-      'workspace-2',
-    );
-    expect(identities.createSession).not.toHaveBeenCalled();
-    expect(identities.updateLastWorkspace).toHaveBeenCalledWith('user-1', 'workspace-2');
-    expect(audit.write).toHaveBeenCalledWith(
-      expect.objectContaining({
-        workspaceId: 'workspace-2',
-        action: 'WORKSPACE_SWITCHED',
-        detail: { from: 'workspace-1', to: 'workspace-2' },
-      }),
-    );
-    expect(result.workspace.id).toBe('workspace-2');
-  });
-
-  it('is a no-op when switching to the current workspace', async () => {
-    const { identities, workspaces, audit, service } = setup();
-    identities.findSession.mockResolvedValue(session());
-    workspaces.findForUser.mockResolvedValue({ id: 'workspace-1', status: 'ACTIVE' });
-
-    const result = await service.switchWorkspace(TOKEN, 'workspace-1');
-
-    expect(result.workspace.id).toBe('workspace-1');
-    expect(identities.switchSessionWorkspace).not.toHaveBeenCalled();
-    expect(audit.write).not.toHaveBeenCalled();
-  });
-
-  it('rejects switching when the session is no longer valid', async () => {
-    const { identities, service } = setup();
-    identities.findSession.mockResolvedValue(null);
-
-    await expect(service.switchWorkspace(TOKEN, 'workspace-2')).rejects.toThrow(
-      '登录状态已失效，请重新登录',
-    );
-  });
-
-  it('registers an owner and issues a session for the new workspace', async () => {
+  it('bootstraps the first user and issues a session', async () => {
     const { identities, audit, passwords, service } = setup();
-    const registeredSession = session({
-      user: {
-        id: 'user-new',
-        username: 'new-owner',
-        displayName: 'New Owner',
-        status: 'ACTIVE',
-      },
-      workspace: {
-        id: 'workspace-new',
-        name: 'Product Team',
-        code: 'product-team',
-        role: 'OWNER',
-        status: 'ACTIVE',
-      },
-    });
-    passwords.hash.mockResolvedValue('hashed-password');
-    identities.createRegisteredOwner.mockResolvedValue({
-      user: {
-        id: 'user-new',
-        username: 'new-owner',
-        passwordHash: 'hashed-password',
-        displayName: 'New Owner',
-        status: 'ACTIVE',
-      },
-      workspaceId: 'workspace-new',
-    });
-    identities.findSession.mockResolvedValue(registeredSession);
-
-    const result = await service.register(
-      {
-        username: ' New-Owner ',
-        password: 'password-123',
-        displayName: ' New Owner ',
-        workspaceName: ' Product Team ',
-        workspaceCode: ' Product-Team ',
-        workspaceDescription: ' Delivery workspace ',
-      },
-      '10.0.0.2',
-    );
-
-    expect(identities.createRegisteredOwner).toHaveBeenCalledWith({
-      username: 'new-owner',
-      passwordHash: 'hashed-password',
-      displayName: 'New Owner',
-      workspaceName: 'Product Team',
-      workspaceCode: 'product-team',
-      workspaceDescription: 'Delivery workspace',
-    });
-    expect(identities.createSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'user-new',
-        workspaceId: 'workspace-new',
-      }),
-    );
-    expect(audit.write).toHaveBeenCalledWith(
-      expect.objectContaining({
-        workspaceId: 'workspace-new',
-        operatorId: 'user-new',
-        action: 'USER_REGISTERED',
-      }),
-    );
-    expect(result.session).toEqual(registeredSession);
-  });
-
-  it('does not allow registration before the first system bootstrap', async () => {
-    const { identities, service } = setup();
     identities.hasUsers.mockResolvedValue(false);
 
-    await expect(
-      service.register({
-        username: 'new-owner',
-        password: 'password-123',
-        displayName: 'New Owner',
-        workspaceName: 'Product Team',
-        workspaceCode: 'product-team',
+    const result = await service.bootstrap(
+      { username: ' Admin ', password: 'password-123', displayName: ' 管理员 ' },
+      '10.0.0.1',
+    );
+
+    expect(passwords.hash).toHaveBeenCalledWith('password-123');
+    expect(identities.createInitialUser).toHaveBeenCalledWith({
+      username: 'admin',
+      passwordHash: 'hashed',
+      displayName: '管理员',
+    });
+    expect(identities.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: user.id }),
+    );
+    expect(audit.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operatorId: user.id,
+        action: 'SYSTEM_BOOTSTRAPPED',
+        ipAddress: '10.0.0.1',
       }),
-    ).rejects.toThrow('请先完成系统首次初始化');
-    expect(identities.createRegisteredOwner).not.toHaveBeenCalled();
+    );
+    expect(result.session).toEqual(newSession());
+  });
+
+  it('rejects bootstrap after the system is initialized', async () => {
+    const { identities, service } = setup();
+
+    await expect(
+      service.bootstrap({
+        username: 'admin2',
+        password: 'password-123',
+        displayName: '管理员 2',
+      }),
+    ).rejects.toThrow('系统已经完成初始化');
+    expect(identities.createInitialUser).not.toHaveBeenCalled();
+  });
+
+  it('logs in with a valid password and hashes the issued token for storage', async () => {
+    const { identities, audit, service } = setup();
+
+    const result = await service.login({ username: ' Admin ', password: 'password-123' }, '10.0.0.2');
+
+    expect(identities.findUserByUsername).toHaveBeenCalledWith('admin');
+    expect(result.session).toEqual(newSession());
+    const stored = identities.createSession.mock.calls[0]?.[0] as { tokenHash: string };
+    expect(stored.tokenHash).toBe(createHash('sha256').update(result.token).digest('hex'));
+    expect(audit.write).toHaveBeenCalledWith(
+      expect.objectContaining({ operatorId: user.id, action: 'USER_LOGIN' }),
+    );
+  });
+
+  it('rejects an invalid password or a disabled account', async () => {
+    const { identities, passwords, service } = setup();
+    passwords.verify.mockResolvedValue(false);
+    await expect(
+      service.login({ username: 'admin', password: 'wrong' }),
+    ).rejects.toThrow('用户名或密码错误');
+
+    passwords.verify.mockResolvedValue(true);
+    identities.findUserByUsername.mockResolvedValue({ ...user, status: 'DISABLED' });
+    await expect(
+      service.login({ username: 'admin', password: 'password-123' }),
+    ).rejects.toThrow('账号已停用');
+    expect(identities.createSession).not.toHaveBeenCalled();
+  });
+
+  it('revokes the session on logout and records an audit entry', async () => {
+    const { identities, audit, service } = setup();
+    const token = 'session-token-value';
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+
+    await service.logout(token, '10.0.0.3');
+
+    expect(identities.revokeSession).toHaveBeenCalledWith(tokenHash);
+    expect(audit.write).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'USER_LOGOUT', operatorId: user.id }),
+    );
   });
 });

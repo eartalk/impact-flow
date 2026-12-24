@@ -47,18 +47,14 @@ export class MysqlPendingNotificationRepository
 {
   constructor(private readonly database: DatabaseService) {}
 
-  async findConfig(workspaceId: string): Promise<StoredPendingNotificationConfig> {
+  async findConfig(): Promise<StoredPendingNotificationConfig> {
     const db = await this.database.connection();
     const [rows] = await db.query<NotificationConfigRow[]>(
       `SELECT enabled, webhook_encrypted, webhook_hint, updated_at
-       FROM pending_notification_config WHERE workspace_id = ?`,
-      [workspaceId],
+       FROM pending_notification_config WHERE id = 1`,
     );
     if (!rows[0]) {
-      await db.execute(
-        'INSERT INTO pending_notification_config (workspace_id, enabled) VALUES (?, 0)',
-        [workspaceId],
-      );
+      await db.execute('INSERT IGNORE INTO pending_notification_config (id, enabled) VALUES (1, 0)');
       return {
         enabled: false,
         webhookEncrypted: null,
@@ -69,7 +65,7 @@ export class MysqlPendingNotificationRepository
     return this.map(rows[0]);
   }
 
-  async saveConfig(workspaceId: string, input: {
+  async saveConfig(input: {
     enabled: boolean;
     webhookEncrypted?: string;
     webhookHint?: string;
@@ -82,11 +78,11 @@ export class MysqlPendingNotificationRepository
       values.push(input.webhookEncrypted, input.webhookHint ?? '');
     }
     const sql =
-      'INSERT INTO pending_notification_config (workspace_id, enabled) VALUES (?, ?) ' +
+      'INSERT INTO pending_notification_config (id, enabled) VALUES (1, ?) ' +
       'ON DUPLICATE KEY UPDATE ' +
       fields.join(', ');
-    await db.execute(sql, [workspaceId, input.enabled ? 1 : 0, ...values]);
-    return this.findConfig(workspaceId);
+    await db.execute(sql, [input.enabled ? 1 : 0, ...values]);
+    return this.findConfig();
   }
 
   async wasDelivered(projectId: string, targetCommit: string) {
@@ -110,12 +106,11 @@ export class MysqlPendingNotificationRepository
     try {
       await db.execute(
         `INSERT INTO pending_notification_delivery
-           (id, workspace_id, project_id, target_commit, channel, attempt,
+           (id, project_id, target_commit, channel, attempt,
             status, error_code, error_message)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           randomUUID(),
-          input.workspaceId,
           input.projectId,
           input.targetCommit,
           input.channel,
@@ -133,7 +128,6 @@ export class MysqlPendingNotificationRepository
   }
 
   async listDeliveries(
-    workspaceId: string,
     query: NotificationDeliveryLogQuery,
   ): Promise<NotificationDeliveryLogPage> {
     const db = await this.database.connection();
@@ -141,8 +135,8 @@ export class MysqlPendingNotificationRepository
     const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 10));
     const offset = (page - 1) * pageSize;
 
-    const conditions = ['d.workspace_id = ?'];
-    const filterValues: string[] = [workspaceId];
+    const conditions: string[] = [];
+    const filterValues: string[] = [];
     if (query.projectId) {
       conditions.push('d.project_id = ?');
       filterValues.push(query.projectId);
@@ -151,7 +145,7 @@ export class MysqlPendingNotificationRepository
       conditions.push('d.status = ?');
       filterValues.push(query.status);
     }
-    const where = `WHERE ${conditions.join(' AND ')}`;
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const [counts] = await db.query<CountRow[]>(
       `SELECT COUNT(*) AS total FROM pending_notification_delivery d ${where}`,

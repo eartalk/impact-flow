@@ -13,9 +13,8 @@ export interface StoredAutomationPolicy {
 }
 
 export interface AutomationPolicyRepository {
-  findAll(workspaceId: string): Promise<StoredAutomationPolicy[]>;
+  findAll(): Promise<StoredAutomationPolicy[]>;
   saveAll(
-    workspaceId: string,
     updatedBy: string,
     policies: Array<{ code: AutomationCode; enabled: boolean }>,
   ): Promise<StoredAutomationPolicy[]>;

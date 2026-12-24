@@ -53,25 +53,19 @@ export class AnalysesService {
     private readonly aiAnalyzer: AiAnalyzerGateway,
   ) {}
 
-  list(workspaceId: string) {
-    return this.analyses.findAll(workspaceId);
+  list() {
+    return this.analyses.findAll();
   }
 
-  async listLogs(
-    query: import('@impact-flow/contracts').AnalysisLogQuery,
-    workspaceId: string,
-  ) {
-    if (
-      query.projectId &&
-      !(await this.projects.findById(query.projectId, workspaceId))
-    ) {
+  async listLogs(query: import('@impact-flow/contracts').AnalysisLogQuery) {
+    if (query.projectId && !(await this.projects.findById(query.projectId))) {
       throw new NotFoundException('项目不存在');
     }
-    return this.analyses.listLogs(query, workspaceId);
+    return this.analyses.listLogs(query);
   }
 
-  async get(id: string, workspaceId: string) {
-    const task = await this.analyses.findById(id, workspaceId);
+  async get(id: string) {
+    const task = await this.analyses.findById(id);
     if (!task) throw new NotFoundException('分析任务不存在');
     return task;
   }
@@ -80,10 +74,9 @@ export class AnalysesService {
     id: string,
     targetId: string,
     input: UpdateRegressionFeedbackInput,
-    workspaceId: string,
     user: AuthUser,
   ) {
-    const task = await this.get(id, workspaceId);
+    const task = await this.get(id);
     if (task.status !== 'SUCCESS' || !task.regressionPlan) {
       throw new BadRequestException('分析尚未生成可确认的回归计划');
     }
@@ -106,14 +99,11 @@ export class AnalysesService {
     return { ...task, regressionFeedback: feedback };
   }
 
-  async create(
-    projectId: string,
-    workspaceId: string,
-  ) {
-    const project = await this.projects.findById(projectId, workspaceId);
+  async create(projectId: string) {
+    const project = await this.projects.findById(projectId);
     if (!project) throw new NotFoundException('项目不存在');
 
-    const activeTask = await this.analyses.findActiveByProject(projectId, workspaceId);
+    const activeTask = await this.analyses.findActiveByProject(projectId);
     if (activeTask) return activeTask;
 
     const targetCommit = project.detectedCommit;
@@ -149,16 +139,15 @@ export class AnalysesService {
     return task;
   }
 
-  async rerun(id: string, workspaceId: string) {
-    const source = await this.analyses.findById(id, workspaceId);
+  async rerun(id: string) {
+    const source = await this.analyses.findById(id);
     if (!source) throw new NotFoundException('分析任务不存在');
 
-    const project = await this.projects.findById(source.projectId, workspaceId);
+    const project = await this.projects.findById(source.projectId);
     if (!project) throw new NotFoundException('项目不存在');
 
     const activeTask = await this.analyses.findActiveByProject(
       source.projectId,
-      workspaceId,
     );
     if (activeTask) return activeTask;
 
@@ -197,11 +186,9 @@ export class AnalysesService {
   }
 
   async processClaimed(taskId: string, workerId?: string) {
-    // 任务执行器无用户会话：任务记录是作用域权威来源，
-    // 加载项目后必须使用 project.workspaceId 约束后续所有查询
-    const task = await this.analyses.findByIdForWorkerTask(taskId);
+    const task = await this.analyses.findById(taskId);
     if (!task || !['READY', 'RUNNING'].includes(task.status)) return;
-    const project = await this.projects.findByIdForWorkerTask(task.projectId);
+    const project = await this.projects.findById(task.projectId);
     if (!project) {
       const error = new Error('项目不存在或已被删除');
       if (workerId) throw error;
@@ -239,7 +226,7 @@ export class AnalysesService {
       );
       const analysisAdditions = relevance.analysisFiles.reduce((total, file) => total + file.additions, 0);
       const analysisDeletions = relevance.analysisFiles.reduce((total, file) => total + file.deletions, 0);
-      const relatedProjects = (await this.projects.findAll(project.workspaceId))
+      const relatedProjects = (await this.projects.findAll())
         .filter((item) => item.id !== project.id && item.detectedCommit);
       const relatedRepositories = relatedProjects.map((item) => ({
         projectId: item.id,
@@ -320,7 +307,6 @@ export class AnalysesService {
       let aiAnalysis = null;
       if (relevance.analysisFiles.length) try {
         aiAnalysis = await this.aiAnalyzer.analyze({
-          workspaceId: project.workspaceId,
           projectName: project.name,
           baseCommit: task.baseCommit,
           targetCommit: task.targetCommit,

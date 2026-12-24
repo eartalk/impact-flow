@@ -63,7 +63,7 @@ DATABASE_PASSWORD_BASE64=base64-encoded-admin-password
 DATABASE_PASSWORD_FILE=/run/secrets/mysql-root-password
 ```
 
-数据库初始化脚本为 `database/impact_flow_schema.sql`。已有数据库按序执行迁移脚本。迁移 024 切换为最终的回归智能分析模型；迁移 025 增加用户对回归目标的确认反馈；迁移 026 删除废弃的邀请、发布壳表和系统内自动化绑定/执行模型。接口自动化测试只在回归计划中提供执行建议，不在系统内维护、绑定或执行测试用例。
+数据库初始化脚本为 `database/impact_flow_schema.sql`。已有数据库按序执行迁移脚本。迁移 024 切换为最终的回归智能分析模型；迁移 025 增加用户对回归目标的确认反馈；迁移 026 删除废弃的邀请、发布壳表和系统内自动化绑定/执行模型。接口自动化测试只在回归计划中提供执行建议，不在系统内维护、绑定或执行测试用例。迁移 027 移除多工作空间能力（含工作空间成员与角色）。
 
 增量脚本需要按序号手工执行，且**必须显式指定连接字符集**，否则中文表名注释与列注释会被写成乱码（Windows 下 mysql 客户端默认不是 utf8mb4）：
 
@@ -77,6 +77,7 @@ mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/021_add_anal
 mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/024_add_regression_intelligence.sql
 mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/025_add_regression_feedback.sql
 mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/026_remove_obsolete_automation_and_release.sql
+mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/027_remove_workspace_feature.sql
 ```
 
 也可以使用读取项目 `.env` 且不会在命令行暴露密码的迁移命令：
@@ -87,77 +88,14 @@ pnpm --filter @impact-flow/api migrate 021_add_analysis_task_progress.sql
 pnpm --filter @impact-flow/api migrate 024_add_regression_intelligence.sql
 pnpm --filter @impact-flow/api migrate 025_add_regression_feedback.sql
 pnpm --filter @impact-flow/api migrate 026_remove_obsolete_automation_and_release.sql
+pnpm --filter @impact-flow/api migrate 027_remove_workspace_feature.sql
 ```
 
-迁移 017 执行前会校验每个工作空间恰好有一个 OWNER，若存在「无 OWNER」或「多 OWNER」的异常数据会直接中止并提示人工修复，不会写入半成品结构。
+迁移 027 移除多工作空间能力：删除 `workspace`、`workspace_member`、`workspace_automation_policy` 表以及各业务表的 `workspace_id` 列；自动化策略与待检测通知配置收敛为全局配置。执行该迁移前请先备份数据库。
 
-脚本执行后可用以下命令校验工作空间字段、任务状态注释以及 OWNER 数据一致性（命令不会输出数据库密码）：
+首次打开页面会进入系统初始化，创建首位管理员账号；初始化完成后，登录页仅支持已有账号登录。登录会话保存在 HttpOnly Cookie 中。项目、AI 配置、通知配置、自动化策略与日志均为全局数据，不再按工作空间隔离。
 
-```bash
-pnpm --filter @impact-flow/api verify:workspace-schema
-```
-
-也可以用 `SHOW FULL COLUMNS FROM <table>` 或查询 `information_schema.COLUMNS` 的 `COLUMN_COMMENT` 手工复核注释是否正常。
-
-首次打开页面会进入系统初始化，创建首位工作空间所有者。初始化完成后，登录页支持注册新账号；注册时必须同时创建首个工作空间，账号与工作空间在同一事务内写入，注册人自动成为 OWNER 并直接登录。所有者或管理员也可以在成员管理中创建当前工作空间成员。登录会话保存在 HttpOnly Cookie 中，项目、AI 配置和通知配置均按工作空间隔离。
-
-公开部署时应在反向代理或网关层对 `POST /api/auth/register` 与 `POST /api/auth/login` 配置请求频率限制；当前应用层负责输入校验、密码哈希和同源校验，不内置验证码服务。
-
-## 工作空间作用域约定
-
-多工作空间的数据安全边界依赖一条硬约束：**当前 `workspaceId` 只能来自服务端会话（`auth_session.workspace_id`），永远不信任前端提交的空间 ID**。为此仓储端口按命名区分两类查询：
-
-```text
-业务查询（必须显式传 workspaceId，参数不可省略）
-  findAll(workspaceId) / findById(id, workspaceId) / findByCode(code, workspaceId)
-  findActiveByProject(projectId, workspaceId) / listLogs(query, workspaceId)
-  findInspectionLogs(query, workspaceId)
-
-系统级查询（无作用域，仅限调度器与后台任务执行器）
-  findAllForScheduler()
-  findByIdForWorkerTask(id)
-  findPendingForWorker() / findPendingAiForWorker() / findRequestedAiForWorker()
-```
-
-`workspaceId` 设计为必填参数而非可选，目的是让「漏传作用域」在编译期就报错，而不是变成一次静默的跨租户读取。新增业务查询一律不加 `For*` 后缀；确需跨工作空间时，必须新增显式的 `For*` 方法并写明理由。
-
-后台任务执行器（应用启动恢复、`process` / `processAi`）没有用户会话，任务记录即作用域的权威来源：先用 `findByIdForWorkerTask` 载入任务与项目，再以返回的 `project.workspaceId` 约束后续所有查询。跨仓库 Symbol 调用链的关联仓库只能取自同一工作空间。
-
-## 多工作空间
-
-一个账号可以同时属于多个工作空间。登录时按以下优先级确定进入哪一个：上次使用的工作空间 → 本人担任 OWNER 的空间 → 加入时间最早的空间。若账号不属于任何有效空间，登录会被拒绝。
-
-任意已登录账号均可创建工作空间。工作空间内的项目、成员、AI 服务和自动化策略均按工作空间隔离。
-
-每个工作空间必须且只能有一个 OWNER。该约束由数据库层保证：`workspace_member.owner_workspace_id` 是只在 `role = 'OWNER'` 时才等于 `workspace_id` 的生成列，配合唯一键借助「NULL 不参与唯一性比较」实现。`workspace.owner_user_id` 是同一事实的冗余权威字段。应用不提供所有权转让功能，OWNER 不能被降级、移除或停用。
-
-### 切换工作空间不轮换会话
-
-`POST /api/workspaces/:id/switch` 只就地把 `auth_session.workspace_id` 更新为目标空间，**不撤销也不重新签发会话**，因此响应中不需要重设 Cookie。
-
-这样选择的代价与约束：
-
-- 浏览器的 Cookie 由同源下所有标签页共享，所以在一个标签页切换后，**其他标签页会在下一次请求时静默跟随**到新工作空间。前端必须用 workspace generation 标记丢弃旧空间的在途响应，否则旧数据可能覆盖新空间状态。
-- 切换不构成权限边界变化（用户本来就同时属于两个空间），因此不做 token 轮换；会话固定攻击的防护仍然只落在登录环节。
-- 目标空间必须为 `ACTIVE` 且当前用户是其成员，否则返回 404（非成员与不存在统一处理，避免暴露空间是否存在）。
-
-### 成员治理
-
-- **新增成员统一使用 `POST /api/members`**：由所有者或管理员创建新账号，并直接加入当前工作空间。系统不提供已有账号直接加入或邀请链接流程。
-- **移除成员会同时撤销该成员在此工作空间下的全部有效会话**（`MEMBER_REMOVED` 审计记录里带 `revokedSessions` 数量）。若不撤销，对方手上的登录态仍能继续读取该空间数据。
-- 所有者不能被降级、移除或停用；应用内不提供所有权变更入口。
-- 审计摘记只写资源 ID、角色与用户名，**不写密码**（有测试专门断言审计内容不含密码明文）。
-
-### 归档与恢复
-
-`POST /api/workspaces/current/archive` 把工作空间置为 `ARCHIVED`，并在**同一事务**内把该空间下尚未运行的 `READY` 分析任务置为 `CANCELLED`；`POST /api/workspaces/:id/restore` 恢复，不补跑历史巡检、自动化配置原样保留。两者都仅 `OWNER` 可执行。
-
-归档后的约束：
-
-- **统一只读**：由全局守卫 `ArchivedWorkspaceGuard` 拦截所有非 GET 请求，例外只有「撤销归档」「切换空间」「退出登录」「新建工作空间」四条。写死白名单而不是逐接口判断，是为了避免某个接口漏加而继续向归档空间写入。
-- **会话不失效**：`findSession` 允许会话指向归档空间，所以归档后所有者仍能进入只读管理页并恢复，**归档不再是只能改库才能撤销的单向门**。
-- **登录兜底**：`resolveLoginWorkspace` 优先 ACTIVE 空间，但账号没有任何 ACTIVE 空间时会回退到其归档空间，避免「唯一空间被归档后无法登录」的死锁。
-- **自动链路冻结**：已 `RUNNING` 的分析允许跑完；定时调度器只遍历 ACTIVE 空间的项目，因此归档空间不会被继续巡检。
+公开部署时应在反向代理或网关层对 `POST /api/auth/login` 配置请求频率限制；当前应用层负责输入校验、密码哈希和同源校验，不内置验证码服务。
 
 私有 Codeup 仓库需要保证运行 API 的系统账号拥有对应 SSH Key，且首次连接所需的主机指纹已经加入 `known_hosts`。
 
@@ -170,23 +108,7 @@ POST /api/auth/bootstrap
 POST /api/auth/login
 POST /api/auth/logout
 GET  /api/auth/me
-POST /api/auth/register
-GET  /api/members
-POST /api/members
-PATCH /api/members/:userId/role
-DELETE /api/members/:userId
-POST /api/members/:userId/disable
-POST /api/members/:userId/restore
-POST /api/members/:userId/reset-password
 GET  /api/audit-logs
-GET  /api/workspaces
-POST /api/workspaces
-GET  /api/workspaces/creation-policy
-GET  /api/workspaces/current
-PATCH /api/workspaces/current
-POST /api/workspaces/current/archive
-POST /api/workspaces/:id/restore
-POST /api/workspaces/:id/switch
 GET  /api/projects
 POST /api/projects
 PATCH /api/projects/:id
@@ -228,9 +150,9 @@ AI 是回归分析流水线中的可选增强器，不再单独创建任务。�
 
 每次通知投递都会写入 `pending_notification_delivery`（成功与失败都记录），包含渠道、第几次尝试、失败错误码与原因。该表同时承担去重职责：`delivered_commit` 是只在投递成功时才写入 `<target_commit>` 的生成列，配合唯一键 `(project_id, delivered_commit)` 借助 MySQL「NULL 不参与唯一性比较」的特性，实现同一服务同一提交最多成功通知一次，而失败的尝试可以持续追加。失败原因取自钉钉返回的 `errcode`/`errmsg`，网络异常与非法地址分别归类为 `NETWORK`、`INVALID_WEBHOOK`。
 
-前端“日志管理”统一展示回归分析与消息推送日志，支持按服务与结果筛选、分页与刷新。对应接口为 `GET /api/analyses/logs`（`type=CHANGE_ANALYSIS`）和 `GET /api/pending-notification-config/logs`。两个接口都强制按工作空间隔离。
+前端“日志管理”统一展示回归分析与消息推送日志，支持按服务与结果筛选、分页与刷新。对应接口为 `GET /api/analyses/logs`（`type=CHANGE_ANALYSIS`）和 `GET /api/pending-notification-config/logs`。
 
-基础配置中的自动化流程提供两个工作空间级策略：自动巡检默认开启，巡检后的自动回归分析默认关闭。AI 若已配置会在同一次分析中自动增强结果，手动巡检和手动分析不受自动化开关影响。
+基础配置中的自动化流程提供两个全局策略：自动巡检默认开启，巡检后的自动回归分析默认关闭。AI 若已配置会在同一次分析中自动增强结果，手动巡检和手动分析不受自动化开关影响。
 
 ## 验证
 

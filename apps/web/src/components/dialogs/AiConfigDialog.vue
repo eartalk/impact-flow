@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { useWorkspaceContext } from "../../workspace-context";
+import { useAppContext } from "../../app-context";
 
-const { aiConfigDialogVisible, editingAiConfigId, savingAiConfig, form, aiForm, saveAiConfig } = useWorkspaceContext();
+const { aiConfigDialogVisible, editingAiConfigId, savingAiConfig, form, aiForm, saveAiConfig } = useAppContext();
 </script>
 
 <template>

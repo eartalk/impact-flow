@@ -30,13 +30,13 @@ export class AiConfigsService {
     private readonly cipher: SecretCipher,
   ) {}
 
-  async list(workspaceId: string) {
-    return (await this.repository.findAll(workspaceId)).map((item) => this.publicConfig(item));
+  async list() {
+    return (await this.repository.findAll()).map((item) => this.publicConfig(item));
   }
 
-  async create(workspaceId: string, input: CreateAiProviderConfigInput) {
+  async create(input: CreateAiProviderConfigInput) {
     const apiKey = input.apiKey.trim();
-    const saved = await this.repository.create(workspaceId, {
+    const saved = await this.repository.create({
       ...input,
       name: input.name.trim(),
       baseUrl: this.normalizeBaseUrl(input.baseUrl),
@@ -47,11 +47,11 @@ export class AiConfigsService {
     return this.publicConfig(saved);
   }
 
-  async update(id: string, workspaceId: string, input: UpdateAiProviderConfigInput) {
-    const existing = await this.repository.findById(id, workspaceId);
+  async update(id: string, input: UpdateAiProviderConfigInput) {
+    const existing = await this.repository.findById(id);
     if (!existing) throw new NotFoundException('AI 配置不存在');
     const apiKey = input.apiKey?.trim();
-    const saved = await this.repository.update(id, workspaceId, {
+    const saved = await this.repository.update(id, {
       ...input,
       name: input.name?.trim(),
       baseUrl: input.baseUrl ? this.normalizeBaseUrl(input.baseUrl) : undefined,
@@ -62,13 +62,13 @@ export class AiConfigsService {
     return this.publicConfig(saved!);
   }
 
-  async remove(id: string, workspaceId: string) {
-    if (!(await this.repository.remove(id, workspaceId))) throw new NotFoundException('AI 配置不存在');
+  async remove(id: string) {
+    if (!(await this.repository.remove(id))) throw new NotFoundException('AI 配置不存在');
     return { deleted: true };
   }
 
-  async test(id: string, workspaceId: string) {
-    const saved = await this.repository.findById(id, workspaceId);
+  async test(id: string) {
+    const saved = await this.repository.findById(id);
     if (!saved) throw new NotFoundException('AI 配置不存在');
     try {
       return await this.analyzer.testConnection({

@@ -45,7 +45,7 @@ flowchart LR
 创建 `AnalysisContextSnapshot`：
 
 - 主仓库 `baseCommit` 与 `targetCommit`；
-- 工作空间内关联仓库的当前 Commit；
+- 关联仓库的当前 Commit；
 - 分析器版本；
 - 快照时间。
 
@@ -80,7 +80,7 @@ TypeScript 分析器分别在 base/target 上建模并比较：
 - 类、方法、函数、接口、类型和属性变化；
 - 调用者与被调用者；
 - Controller、HTTP 路由、页面等业务边界；
-- 工作空间内关联仓库调用关系。
+- 关联仓库调用关系。
 
 探索围绕变更 Symbol 展开，到达业务边界或达到深度预算后停止。
 
@@ -253,7 +253,6 @@ AI 配置仍然保留，它现在是回归分析流水线的可选解释器，�
 - `/logs`：回归分析与通知日志；
 - `/members`：成员管理；
 - `/settings`：AI、通知和自动巡检配置；
-- `/workspace-settings`：工作空间设置。
 
 分析详情只展示两列：
 

@@ -10,92 +10,26 @@ CREATE DATABASE IF NOT EXISTS impact_flow
 
 USE impact_flow;
 
-CREATE TABLE IF NOT EXISTS workspace (
-  id CHAR(36) NOT NULL COMMENT '工作空间主键ID（UUID）',
-  name VARCHAR(100) NOT NULL COMMENT '工作空间名称',
-  code VARCHAR(100) NOT NULL COMMENT '工作空间唯一编码',
-  description VARCHAR(500) NULL COMMENT '工作空间描述',
-  owner_user_id CHAR(36) NULL COMMENT '当前所有者用户ID',
-  created_by CHAR(36) NULL COMMENT '创建用户ID',
-  updated_by CHAR(36) NULL COMMENT '最后修改用户ID',
-  archived_at DATETIME(3) NULL COMMENT '归档时间',
-  status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/ARCHIVED',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
-    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_workspace_code (code),
-  KEY idx_workspace_owner (owner_user_id),
-  KEY idx_workspace_status (status)
-) ENGINE=InnoDB
-  DEFAULT CHARACTER SET utf8mb4
-  COLLATE utf8mb4_0900_ai_ci
-  COMMENT='工作空间表';
--- 说明：owner_user_id / created_by / updated_by 指向 user_account，
--- 但 workspace 在 user_account 之前创建，循环依赖无法在建表时声明，
--- 相关外键统一在 workspace_member 建表之后补充。
-
-INSERT INTO workspace (id, name, code)
-VALUES ('00000000-0000-0000-0000-000000000001', '默认工作空间', 'default')
-ON DUPLICATE KEY UPDATE id = VALUES(id);
-
 CREATE TABLE IF NOT EXISTS user_account (
   id CHAR(36) NOT NULL COMMENT '用户主键ID（UUID）',
   username VARCHAR(100) NOT NULL COMMENT '登录用户名',
   password_hash VARCHAR(500) NOT NULL COMMENT '密码哈希',
   display_name VARCHAR(100) NOT NULL COMMENT '用户显示名称',
   status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/DISABLED',
-  last_workspace_id CHAR(36) NULL COMMENT '最后使用的工作空间ID',
   last_login_at DATETIME(3) NULL COMMENT '最近登录时间',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_user_account_username (username),
-  KEY idx_user_account_last_workspace (last_workspace_id)
+  UNIQUE KEY uk_user_account_username (username)
 ) ENGINE=InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci
   COMMENT='用户账号表';
 
-CREATE TABLE IF NOT EXISTS workspace_member (
-  workspace_id CHAR(36) NOT NULL COMMENT '工作空间ID',
-  user_id CHAR(36) NOT NULL COMMENT '用户ID',
-  role VARCHAR(20) NOT NULL COMMENT '角色：OWNER/ADMIN/MEMBER/VIEWER',
-  joined_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '加入时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
-    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '成员关系更新时间',
-  owner_workspace_id CHAR(36)
-    GENERATED ALWAYS AS (IF(role = 'OWNER', workspace_id, NULL)) VIRTUAL
-    COMMENT '仅OWNER成员写入，用于唯一约束保证单所有者',
-  PRIMARY KEY (workspace_id, user_id),
-  UNIQUE KEY uk_workspace_member_single_owner (owner_workspace_id),
-  KEY idx_workspace_member_user (user_id),
-  CONSTRAINT fk_workspace_member_workspace FOREIGN KEY (workspace_id) REFERENCES workspace (id) ON DELETE CASCADE,
-  CONSTRAINT fk_workspace_member_user FOREIGN KEY (user_id) REFERENCES user_account (id) ON DELETE CASCADE
-) ENGINE=InnoDB
-  DEFAULT CHARACTER SET utf8mb4
-  COLLATE utf8mb4_0900_ai_ci
-  COMMENT='工作空间成员表';
-
--- workspace ⇄ user_account 之间存在循环引用，无法在建表语句里声明外键，
--- 因此在两张表都创建完成（此处）统一补充。
-ALTER TABLE workspace
-  ADD CONSTRAINT fk_workspace_owner
-    FOREIGN KEY (owner_user_id) REFERENCES user_account (id) ON DELETE RESTRICT,
-  ADD CONSTRAINT fk_workspace_created_by
-    FOREIGN KEY (created_by) REFERENCES user_account (id) ON DELETE SET NULL,
-  ADD CONSTRAINT fk_workspace_updated_by
-    FOREIGN KEY (updated_by) REFERENCES user_account (id) ON DELETE SET NULL;
-
-ALTER TABLE user_account
-  ADD CONSTRAINT fk_user_account_last_workspace
-    FOREIGN KEY (last_workspace_id) REFERENCES workspace (id) ON DELETE SET NULL;
-
 CREATE TABLE IF NOT EXISTS auth_session (
   id CHAR(36) NOT NULL COMMENT '会话主键ID（UUID）',
   user_id CHAR(36) NOT NULL COMMENT '用户ID',
-  workspace_id CHAR(36) NOT NULL COMMENT '当前工作空间ID',
   token_hash CHAR(64) NOT NULL COMMENT '会话令牌SHA-256哈希',
   expires_at DATETIME(3) NOT NULL COMMENT '会话过期时间',
   revoked_at DATETIME(3) NULL COMMENT '会话撤销时间',
@@ -103,8 +37,7 @@ CREATE TABLE IF NOT EXISTS auth_session (
   PRIMARY KEY (id),
   UNIQUE KEY uk_auth_session_token (token_hash),
   KEY idx_auth_session_user (user_id, expires_at),
-  CONSTRAINT fk_auth_session_user FOREIGN KEY (user_id) REFERENCES user_account (id) ON DELETE CASCADE,
-  CONSTRAINT fk_auth_session_workspace FOREIGN KEY (workspace_id) REFERENCES workspace (id) ON DELETE CASCADE
+  CONSTRAINT fk_auth_session_user FOREIGN KEY (user_id) REFERENCES user_account (id) ON DELETE CASCADE
 ) ENGINE=InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci
@@ -112,7 +45,6 @@ CREATE TABLE IF NOT EXISTS auth_session (
 
 CREATE TABLE IF NOT EXISTS audit_log (
   id CHAR(36) NOT NULL COMMENT '审计日志主键ID（UUID）',
-  workspace_id CHAR(36) NULL COMMENT '关联工作空间ID',
   operator_id CHAR(36) NULL COMMENT '操作用户ID',
   action VARCHAR(100) NOT NULL COMMENT '操作类型',
   resource_type VARCHAR(50) NULL COMMENT '资源类型',
@@ -121,9 +53,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
   ip_address VARCHAR(64) NULL COMMENT '客户端IP地址',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   PRIMARY KEY (id),
-  KEY idx_audit_workspace_time (workspace_id, created_at),
   KEY idx_audit_operator_time (operator_id, created_at),
-  CONSTRAINT fk_audit_workspace FOREIGN KEY (workspace_id) REFERENCES workspace (id) ON DELETE SET NULL,
+  KEY idx_audit_time (created_at),
   CONSTRAINT fk_audit_operator FOREIGN KEY (operator_id) REFERENCES user_account (id) ON DELETE SET NULL
 ) ENGINE=InnoDB
   DEFAULT CHARACTER SET utf8mb4
@@ -132,7 +63,6 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 CREATE TABLE IF NOT EXISTS project (
   id CHAR(36) NOT NULL COMMENT '服务主键ID（UUID）',
-  workspace_id CHAR(36) NOT NULL COMMENT '所属工作空间ID',
   name VARCHAR(100) NOT NULL COMMENT '服务名称',
   code VARCHAR(100) NOT NULL COMMENT '服务唯一编码',
   repository_url VARCHAR(1000) NOT NULL COMMENT 'Git仓库地址',
@@ -149,9 +79,7 @@ CREATE TABLE IF NOT EXISTS project (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_project_workspace_code (workspace_id, code),
-  KEY idx_project_workspace (workspace_id),
-  CONSTRAINT fk_project_workspace FOREIGN KEY (workspace_id) REFERENCES workspace (id)
+  UNIQUE KEY uk_project_code (code)
 ) ENGINE=InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci
@@ -229,7 +157,6 @@ CREATE TABLE IF NOT EXISTS analysis_task (
 
 CREATE TABLE IF NOT EXISTS ai_provider_config (
   id CHAR(36) NOT NULL COMMENT 'AI配置主键ID（UUID）',
-  workspace_id CHAR(36) NOT NULL COMMENT '所属工作空间ID',
   name VARCHAR(100) NOT NULL COMMENT 'AI配置名称',
   base_url VARCHAR(500) NOT NULL COMMENT 'AI接口基础地址',
   api_key_encrypted TEXT NOT NULL COMMENT '加密后的API Key',
@@ -244,34 +171,30 @@ CREATE TABLE IF NOT EXISTS ai_provider_config (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   PRIMARY KEY (id),
-  KEY idx_ai_provider_default (is_default, enabled),
-  KEY idx_ai_provider_workspace (workspace_id),
-  CONSTRAINT fk_ai_provider_workspace FOREIGN KEY (workspace_id) REFERENCES workspace (id) ON DELETE CASCADE
+  KEY idx_ai_provider_default (is_default, enabled)
 ) ENGINE=InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci
   COMMENT='AI服务商配置表';
 
 CREATE TABLE IF NOT EXISTS pending_notification_config (
-  workspace_id CHAR(36) NOT NULL COMMENT '所属工作空间ID',
+  id TINYINT NOT NULL DEFAULT 1 COMMENT '单例配置ID（固定为1）',
   enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否启用待检测通知：0否/1是',
   webhook_encrypted TEXT NULL COMMENT '加密后的钉钉机器人Webhook',
   webhook_hint VARCHAR(32) NULL COMMENT 'Webhook脱敏展示尾段',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
-  PRIMARY KEY (workspace_id),
-  CONSTRAINT fk_pending_notification_workspace FOREIGN KEY (workspace_id) REFERENCES workspace (id) ON DELETE CASCADE
+  PRIMARY KEY (id)
 ) ENGINE=InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci
   COMMENT='待检测通知全局配置表';
 
-INSERT INTO pending_notification_config (workspace_id, enabled)
-VALUES ('00000000-0000-0000-0000-000000000001', 0)
-ON DUPLICATE KEY UPDATE workspace_id = VALUES(workspace_id);
+INSERT INTO pending_notification_config (id, enabled)
+VALUES (1, 0)
+ON DUPLICATE KEY UPDATE id = VALUES(id);
 
-CREATE TABLE IF NOT EXISTS workspace_automation_policy (
-  workspace_id CHAR(36) NOT NULL COMMENT '所属工作空间ID',
+CREATE TABLE IF NOT EXISTS automation_policy (
   automation_code VARCHAR(100) NOT NULL COMMENT '自动化策略编码',
   enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否启用：0否/1是',
   settings JSON NULL COMMENT '自动化策略非敏感参数（JSON）',
@@ -280,19 +203,16 @@ CREATE TABLE IF NOT EXISTS workspace_automation_policy (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
-  PRIMARY KEY (workspace_id, automation_code),
-  CONSTRAINT fk_automation_policy_workspace
-    FOREIGN KEY (workspace_id) REFERENCES workspace (id) ON DELETE CASCADE,
+  PRIMARY KEY (automation_code),
   CONSTRAINT fk_automation_policy_updater
     FOREIGN KEY (updated_by) REFERENCES user_account (id) ON DELETE SET NULL
 ) ENGINE=InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci
-  COMMENT='工作空间自动化策略表';
+  COMMENT='自动化策略表';
 
 CREATE TABLE IF NOT EXISTS pending_notification_delivery (
   id CHAR(36) NOT NULL COMMENT '投递记录主键ID（UUID）',
-  workspace_id CHAR(36) NOT NULL COMMENT '所属工作空间ID',
   project_id CHAR(36) NOT NULL COMMENT '关联服务ID',
   target_commit VARCHAR(64) NOT NULL COMMENT '通知对应的目标提交SHA',
   channel VARCHAR(20) NOT NULL DEFAULT 'DINGTALK' COMMENT '通知渠道：DINGTALK',
@@ -306,13 +226,9 @@ CREATE TABLE IF NOT EXISTS pending_notification_delivery (
     COMMENT '成功投递标记：成功时等于target_commit，失败为NULL，用于唯一约束',
   PRIMARY KEY (id),
   UNIQUE KEY uk_pending_notification_delivered (project_id, delivered_commit),
-  KEY idx_pending_notification_workspace_time (workspace_id, created_at),
   KEY idx_pending_notification_project_time (project_id, created_at),
   CONSTRAINT fk_pending_notification_delivery_project
     FOREIGN KEY (project_id) REFERENCES project (id)
-    ON DELETE CASCADE,
-  CONSTRAINT fk_pending_notification_delivery_workspace
-    FOREIGN KEY (workspace_id) REFERENCES workspace (id)
     ON DELETE CASCADE
 ) ENGINE=InnoDB
   DEFAULT CHARACTER SET utf8mb4

@@ -1,7 +1,7 @@
 import { AuditService } from './audit.service';
 
 describe('AuditService', () => {
-  it('always scopes audit queries to the session workspace', async () => {
+  it('forwards audit queries to the repository', async () => {
     const repository = {
       list: jest.fn().mockResolvedValue({
         items: [],
@@ -12,10 +12,10 @@ describe('AuditService', () => {
       }),
     };
     const service = new AuditService(repository as never);
-    const query = { action: 'WORKSPACE_UPDATED', page: 1, pageSize: 20 };
+    const query = { action: 'USER_LOGIN', page: 1, pageSize: 20 };
 
-    await service.list(query, 'workspace-1');
+    await service.list(query);
 
-    expect(repository.list).toHaveBeenCalledWith(query, 'workspace-1');
+    expect(repository.list).toHaveBeenCalledWith(query);
   });
 });

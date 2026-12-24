@@ -18,7 +18,6 @@ import { mysqlDateTimeToIso } from './mysql-datetime';
 
 type ProjectRow = RowDataPacket & {
   id: string;
-  workspace_id: string;
   name: string;
   code: string;
   repository_url: string;
@@ -59,37 +58,15 @@ type InspectionLogSummaryRow = RowDataPacket & {
 export class MysqlProjectRepository implements ProjectRepository {
   constructor(private readonly database: DatabaseService) {}
 
-  async findAll(workspaceId: string): Promise<Project[]> {
+  async findAll(): Promise<Project[]> {
     const db = await this.database.connection();
     const [rows] = await db.query<ProjectRow[]>(
-      `SELECT * FROM project WHERE workspace_id = ?
-       ORDER BY created_at DESC`,
-      [workspaceId],
+      'SELECT * FROM project ORDER BY created_at DESC',
     );
     return rows.map(this.map);
   }
 
-  async findAllForScheduler(): Promise<Project[]> {
-    const db = await this.database.connection();
-    const [rows] = await db.query<ProjectRow[]>(
-      `SELECT p.* FROM project p
-       JOIN workspace w ON w.id = p.workspace_id
-       WHERE w.status = 'ACTIVE'
-       ORDER BY p.created_at DESC`,
-    );
-    return rows.map(this.map);
-  }
-
-  async findById(id: string, workspaceId: string): Promise<Project | null> {
-    const db = await this.database.connection();
-    const [rows] = await db.query<ProjectRow[]>(
-      `SELECT * FROM project WHERE id = ? AND workspace_id = ? LIMIT 1`,
-      [id, workspaceId],
-    );
-    return rows[0] ? this.map(rows[0]) : null;
-  }
-
-  async findByIdForWorkerTask(id: string): Promise<Project | null> {
+  async findById(id: string): Promise<Project | null> {
     const db = await this.database.connection();
     const [rows] = await db.query<ProjectRow[]>(
       'SELECT * FROM project WHERE id = ? LIMIT 1',
@@ -98,19 +75,15 @@ export class MysqlProjectRepository implements ProjectRepository {
     return rows[0] ? this.map(rows[0]) : null;
   }
 
-  async findByCode(code: string, workspaceId: string): Promise<Project | null> {
+  async findByCode(code: string): Promise<Project | null> {
     const db = await this.database.connection();
     const [rows] = await db.query<ProjectRow[]>(
-      `SELECT * FROM project WHERE code = ? AND workspace_id = ? LIMIT 1`,
-      [code, workspaceId],
+      'SELECT * FROM project WHERE code = ? LIMIT 1',
+      [code],
     );
     return rows[0] ? this.map(rows[0]) : null;
   }
 
-  /**
-   * 写操作后按主键回读。调用方已通过作用域查询确认过该行归属，
-   * 此处只是把更新结果读回来，因此不再重复过滤工作空间。
-   */
   private async readById(id: string): Promise<Project | null> {
     const db = await this.database.connection();
     const [rows] = await db.query<ProjectRow[]>(
@@ -120,16 +93,15 @@ export class MysqlProjectRepository implements ProjectRepository {
     return rows[0] ? this.map(rows[0]) : null;
   }
 
-  async create(workspaceId: string, input: CreateProjectInput): Promise<Project> {
+  async create(input: CreateProjectInput): Promise<Project> {
     const db = await this.database.connection();
     const id = randomUUID();
     await db.execute(
       `INSERT INTO project
-       (id, workspace_id, name, code, repository_url, production_branch)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+       (id, name, code, repository_url, production_branch)
+       VALUES (?, ?, ?, ?, ?)`,
       [
         id,
-        workspaceId,
         input.name,
         input.code,
         input.repositoryUrl,
@@ -332,15 +304,12 @@ export class MysqlProjectRepository implements ProjectRepository {
     );
   }
 
-  async findInspectionLogs(
-    query: InspectionLogQuery,
-    workspaceId: string,
-  ): Promise<InspectionLogPage> {
+  async findInspectionLogs(query: InspectionLogQuery): Promise<InspectionLogPage> {
     const db = await this.database.connection();
     const page = Math.max(Math.trunc(query.page ?? 1), 1);
     const pageSize = Math.min(Math.max(Math.trunc(query.pageSize ?? 10), 5), 50);
-    const conditions: string[] = ['project.workspace_id = ?'];
-    const params: unknown[] = [workspaceId];
+    const conditions: string[] = [];
+    const params: unknown[] = [];
     if (query.projectId) {
       conditions.push('log.project_id = ?');
       params.push(query.projectId);
@@ -422,7 +391,6 @@ export class MysqlProjectRepository implements ProjectRepository {
       : [];
     return {
       id: row.id,
-      workspaceId: row.workspace_id,
       name: row.name,
       code: row.code,
       repositoryUrl: row.repository_url,

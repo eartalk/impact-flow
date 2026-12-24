@@ -17,7 +17,6 @@ export interface StoredPendingNotificationConfig {
 }
 
 export interface RecordDeliveryInput {
-  workspaceId: string;
   projectId: string;
   targetCommit: string;
   channel: NotificationChannel;
@@ -27,8 +26,8 @@ export interface RecordDeliveryInput {
 }
 
 export interface PendingNotificationRepository {
-  findConfig(workspaceId: string): Promise<StoredPendingNotificationConfig>;
-  saveConfig(workspaceId: string, input: {
+  findConfig(): Promise<StoredPendingNotificationConfig>;
+  saveConfig(input: {
     enabled: boolean;
     webhookEncrypted?: string;
     webhookHint?: string;
@@ -38,8 +37,5 @@ export interface PendingNotificationRepository {
   /** 记录一次投递尝试；成功记录重复时静默忽略 */
   recordDelivery(input: RecordDeliveryInput): Promise<void>;
   /** 分页查询投递记录，按尝试时间倒序 */
-  listDeliveries(
-    workspaceId: string,
-    query: NotificationDeliveryLogQuery,
-  ): Promise<NotificationDeliveryLogPage>;
+  listDeliveries(query: NotificationDeliveryLogQuery): Promise<NotificationDeliveryLogPage>;
 }

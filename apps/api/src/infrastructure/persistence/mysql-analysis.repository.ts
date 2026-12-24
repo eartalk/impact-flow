@@ -91,21 +91,15 @@ type CountRow = RowDataPacket & { total: number };
 export class MysqlAnalysisRepository implements AnalysisRepository {
   constructor(private readonly database: DatabaseService) {}
 
-  async findAll(workspaceId: string): Promise<AnalysisTask[]> {
+  async findAll(): Promise<AnalysisTask[]> {
     const db = await this.database.connection();
     const [rows] = await db.query<AnalysisRow[]>(
-      `${this.listSelect()} WHERE p.workspace_id = ?
-       ORDER BY a.created_at DESC, a.id DESC`,
-      [workspaceId],
+      `${this.listSelect()} ORDER BY a.created_at DESC, a.id DESC`,
     );
     return rows.map((row) => this.map(row));
   }
 
-  async findById(id: string, workspaceId: string): Promise<AnalysisTask | null> {
-    return this.findByIdInternal(id, workspaceId);
-  }
-
-  async findByIdForWorkerTask(id: string): Promise<AnalysisTask | null> {
+  async findById(id: string): Promise<AnalysisTask | null> {
     return this.findByIdInternal(id);
   }
 
@@ -126,9 +120,7 @@ export class MysqlAnalysisRepository implements AnalysisRepository {
         `SELECT a.id
          FROM analysis_task a
          JOIN project p ON p.id = a.project_id
-         JOIN workspace w ON w.id = p.workspace_id
-         WHERE w.status = 'ACTIVE'
-           AND (
+         WHERE (
              (a.status = 'READY' AND (a.next_attempt_at IS NULL OR a.next_attempt_at <= CURRENT_TIMESTAMP(3)))
              OR (a.status = 'RUNNING' AND a.lock_expires_at < CURRENT_TIMESTAMP(3))
            )
@@ -228,15 +220,11 @@ export class MysqlAnalysisRepository implements AnalysisRepository {
     );
   }
 
-  private async findByIdInternal(
-    id: string,
-    workspaceId?: string,
-  ): Promise<AnalysisTask | null> {
+  private async findByIdInternal(id: string): Promise<AnalysisTask | null> {
     const db = await this.database.connection();
     const [rows] = await db.query<AnalysisRow[]>(
-      `${this.baseSelect()} WHERE a.id = ?
-       ${workspaceId ? 'AND p.workspace_id = ?' : ''}`,
-      workspaceId ? [id, workspaceId] : [id],
+      `${this.baseSelect()} WHERE a.id = ?`,
+      [id],
     );
     if (!rows[0]) return null;
 
@@ -265,32 +253,25 @@ export class MysqlAnalysisRepository implements AnalysisRepository {
     return rows.map((row) => this.map(row));
   }
 
-  async findActiveByProject(
-    projectId: string,
-    workspaceId: string,
-  ): Promise<AnalysisTask | null> {
+  async findActiveByProject(projectId: string): Promise<AnalysisTask | null> {
     const db = await this.database.connection();
     const [rows] = await db.query<AnalysisRow[]>(
       `${this.baseSelect()}
-       WHERE a.project_id = ? AND p.workspace_id = ?
+       WHERE a.project_id = ?
          AND a.status IN ('READY', 'RUNNING')
        ORDER BY a.created_at DESC LIMIT 1`,
-      [projectId, workspaceId],
+      [projectId],
     );
     return rows[0] ? this.map(rows[0]) : null;
   }
 
-  async listLogs(
-    query: AnalysisLogQuery,
-    workspaceId: string,
-  ): Promise<AnalysisLogPage> {
+  async listLogs(query: AnalysisLogQuery): Promise<AnalysisLogPage> {
     const db = await this.database.connection();
     const page = Math.max(1, query.page ?? 1);
     const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 10));
     const offset = (page - 1) * pageSize;
-    // projectId 可省略，工作空间条件必须始终存在
-    const conditions: string[] = ['p.workspace_id = ?'];
-    const filterValues: Array<string | number> = [workspaceId];
+    const conditions: string[] = [];
+    const filterValues: Array<string | number> = [];
     if (query.projectId) {
       conditions.push('a.project_id = ?');
       filterValues.push(query.projectId);

@@ -8,7 +8,6 @@
 | --- | --- |
 | [项目说明](./project-readme.md) | 项目结构、本地启动、环境变量、数据库迁移和常用命令 |
 | [回归智能分析最终设计](./regression-intelligence-design.md) | 从 Git 变更到带证据回归清单的最终产品与技术方案 |
-| [工作空间与平台能力完善方案](./workspace_management_improvement_plan.md) | 多工作空间、权限、安全和平台能力规划 |
 | [生产部署说明](./DEPLOYMENT.md) | 生产环境部署流程和常用参数 |
 
 ## 文档维护约定

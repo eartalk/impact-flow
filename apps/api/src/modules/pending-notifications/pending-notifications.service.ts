@@ -36,22 +36,22 @@ export class PendingNotificationsService {
     private readonly cipher: SecretCipher,
   ) {}
 
-  async getConfig(workspaceId: string) {
-    return this.publicConfig(await this.repository.findConfig(workspaceId));
+  async getConfig() {
+    return this.publicConfig(await this.repository.findConfig());
   }
 
-  async listDeliveries(workspaceId: string, query: NotificationDeliveryLogQuery) {
-    return this.repository.listDeliveries(workspaceId, query);
+  async listDeliveries(query: NotificationDeliveryLogQuery) {
+    return this.repository.listDeliveries(query);
   }
 
-  async updateConfig(workspaceId: string, input: UpdatePendingNotificationConfigInput) {
-    const existing = await this.repository.findConfig(workspaceId);
+  async updateConfig(input: UpdatePendingNotificationConfigInput) {
+    const existing = await this.repository.findConfig();
     const webhook = input.dingTalkWebhook?.trim();
     if (webhook) this.validateWebhook(webhook);
     if (input.enabled && !webhook && !existing.webhookEncrypted) {
       throw new BadRequestException('开启待检测通知前请先填写钉钉 Webhook');
     }
-    const saved = await this.repository.saveConfig(workspaceId, {
+    const saved = await this.repository.saveConfig({
       enabled: input.enabled,
       webhookEncrypted: webhook ? this.cipher.encrypt(webhook) : undefined,
       webhookHint: webhook ? this.webhookHint(webhook) : undefined,
@@ -59,8 +59,8 @@ export class PendingNotificationsService {
     return this.publicConfig(saved);
   }
 
-  async test(workspaceId: string) {
-    const config = await this.repository.findConfig(workspaceId);
+  async test() {
+    const config = await this.repository.findConfig();
     if (!config.webhookEncrypted) {
       throw new BadRequestException('请先保存钉钉 Webhook');
     }
@@ -84,7 +84,7 @@ export class PendingNotificationsService {
     commits: CommitSummary[];
   }) {
     if (!input.commits.length) return false;
-    const config = await this.repository.findConfig(input.project.workspaceId);
+    const config = await this.repository.findConfig();
     if (!config.enabled || !config.webhookEncrypted) return false;
     if (
       await this.repository.wasDelivered(
@@ -96,7 +96,6 @@ export class PendingNotificationsService {
     }
 
     const base = {
-      workspaceId: input.project.workspaceId,
       projectId: input.project.id,
       targetCommit: input.targetCommit,
       channel: CHANNEL,

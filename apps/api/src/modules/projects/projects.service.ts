@@ -31,20 +31,12 @@ export class ProjectsService {
     private readonly notifications: PendingNotificationsService,
   ) {}
 
-  list(workspaceId: string) {
-    return this.projects.findAll(workspaceId);
+  list() {
+    return this.projects.findAll();
   }
 
-  /**
-   * 系统级：定时调度器需要遍历全部工作空间的项目，再按 workspaceId 分别套用各空间的自动化策略。
-   * 这是唯一允许跨工作空间读取项目的入口，业务接口不得复用。
-   */
-  listForScheduler() {
-    return this.projects.findAllForScheduler();
-  }
-
-  listInspectionLogs(query: InspectionLogQuery, workspaceId: string) {
-    return this.projects.findInspectionLogs(query, workspaceId);
+  listInspectionLogs(query: InspectionLogQuery) {
+    return this.projects.findInspectionLogs(query);
   }
 
   cleanupInspectionLogs(retentionDays: number) {
@@ -53,8 +45,8 @@ export class ProjectsService {
     return this.projects.cleanupInspectionLogs(olderThan);
   }
 
-  async testConnection(id: string, workspaceId: string) {
-    const project = await this.projects.findById(id, workspaceId);
+  async testConnection(id: string) {
+    const project = await this.projects.findById(id);
     if (!project) throw new NotFoundException('项目不存在');
 
     try {
@@ -81,19 +73,19 @@ export class ProjectsService {
     }
   }
 
-  async create(workspaceId: string, input: CreateProjectInput) {
-    if (await this.projects.findByCode(input.code, workspaceId)) {
+  async create(input: CreateProjectInput) {
+    if (await this.projects.findByCode(input.code)) {
       throw new BadRequestException(`项目编码 ${input.code} 已存在`);
     }
-    return this.projects.create(workspaceId, input);
+    return this.projects.create(input);
   }
 
-  async update(id: string, input: UpdateProjectInput, workspaceId: string) {
-    const project = await this.projects.findById(id, workspaceId);
+  async update(id: string, input: UpdateProjectInput) {
+    const project = await this.projects.findById(id);
     if (!project) throw new NotFoundException('服务不存在');
 
     if (input.code && input.code !== project.code) {
-      const duplicate = await this.projects.findByCode(input.code, workspaceId);
+      const duplicate = await this.projects.findByCode(input.code);
       if (duplicate && duplicate.id !== id) {
         throw new BadRequestException(`服务编码 ${input.code} 已存在`);
       }
@@ -101,8 +93,8 @@ export class ProjectsService {
     return this.projects.update(id, input);
   }
 
-  async getDeletionImpact(id: string, workspaceId: string) {
-    const project = await this.projects.findById(id, workspaceId);
+  async getDeletionImpact(id: string) {
+    const project = await this.projects.findById(id);
     if (!project) {
       throw new NotFoundException('服务不存在');
     }
@@ -112,11 +104,10 @@ export class ProjectsService {
 
   async remove(
     id: string,
-    workspaceId: string,
     force = false,
     confirmation?: string,
   ) {
-    const project = await this.projects.findById(id, workspaceId);
+    const project = await this.projects.findById(id);
     if (!project) throw new NotFoundException('服务不存在');
 
     const impact = await this.projects.getDeletionImpact(id);
@@ -145,8 +136,8 @@ export class ProjectsService {
     }
   }
 
-  async detectVersion(id: string, workspaceId: string) {
-    const project = await this.projects.findById(id, workspaceId);
+  async detectVersion(id: string) {
+    const project = await this.projects.findById(id);
     if (!project) {
       throw new NotFoundException('项目不存在');
     }
@@ -169,32 +160,30 @@ export class ProjectsService {
 
   async inspectVersion(
     id: string,
-    workspaceId: string,
     triggerType: InspectionTrigger = 'MANUAL',
   ): Promise<Project> {
     const running = this.inspections.get(id);
     if (running) return running;
 
-    const inspection = this.runInspection(id, triggerType, workspaceId).finally(() => {
+    const inspection = this.runInspection(id, triggerType).finally(() => {
       this.inspections.delete(id);
     });
     this.inspections.set(id, inspection);
     return inspection;
   }
 
-  async inspectAll(workspaceId: string, triggerType: InspectionTrigger = 'MANUAL') {
-    const projects = await this.projects.findAll(workspaceId);
+  async inspectAll(triggerType: InspectionTrigger = 'MANUAL') {
+    const projects = await this.projects.findAll();
     return Promise.all(
-      projects.map((project) => this.inspectVersion(project.id, workspaceId, triggerType)),
+      projects.map((project) => this.inspectVersion(project.id, triggerType)),
     );
   }
 
   private async runInspection(
     id: string,
     triggerType: InspectionTrigger,
-    workspaceId: string,
   ): Promise<Project> {
-    const project = await this.projects.findById(id, workspaceId);
+    const project = await this.projects.findById(id);
     if (!project) throw new NotFoundException('项目不存在');
 
     const logId = await this.projects.createInspectionLog(id, triggerType);

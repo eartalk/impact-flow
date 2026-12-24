@@ -16,9 +16,4 @@ export class BootstrapDto {
   @MinLength(1)
   @MaxLength(100)
   displayName!: string;
-
-  @IsString()
-  @MinLength(1)
-  @MaxLength(100)
-  workspaceName!: string;
 }

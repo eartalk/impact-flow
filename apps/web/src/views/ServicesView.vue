@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Connection, Delete, Edit, Plus } from "@element-plus/icons-vue";
-import { useWorkspaceContext } from "../workspace-context";
+import { useAppContext } from "../app-context";
 
-const { projects, testingConnectionId, connectionResults, shortCommit, openCreateProject, openEditProject, removeProject, testProjectConnection } = useWorkspaceContext();
+const { projects, testingConnectionId, connectionResults, shortCommit, openCreateProject, openEditProject, removeProject, testProjectConnection } = useAppContext();
 </script>
 
 <template>

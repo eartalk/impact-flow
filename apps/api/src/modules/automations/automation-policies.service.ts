@@ -21,12 +21,11 @@ export class AutomationPoliciesService {
     private readonly policies: AutomationPolicyRepository,
   ) {}
 
-  async getConfig(workspaceId: string): Promise<AutomationConfig> {
-    return this.publicConfig(await this.policies.findAll(workspaceId));
+  async getConfig(): Promise<AutomationConfig> {
+    return this.publicConfig(await this.policies.findAll());
   }
 
   async updateConfig(
-    workspaceId: string,
     updatedBy: string,
     input: UpdateAutomationConfigInput,
   ): Promise<AutomationConfig> {
@@ -36,7 +35,7 @@ export class AutomationPoliciesService {
       );
     }
     return this.publicConfig(
-      await this.policies.saveAll(workspaceId, updatedBy, [
+      await this.policies.saveAll(updatedBy, [
         {
           code: AUTO_INSPECTION,
           enabled: input.autoInspectionEnabled,

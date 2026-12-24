@@ -40,31 +40,13 @@ export class AutomationScheduler
   private async inspect() {
     try {
       await this.projects.cleanupInspectionLogs(30);
-      // 调度器跨工作空间遍历，再按每个项目所属空间套用各自的自动化策略。
-      const configuredProjects = await this.projects.listForScheduler();
-      const configurations = new Map<
-        string,
-        Promise<Awaited<ReturnType<AutomationPoliciesService['getConfig']>>>
-      >();
-      const configurationFor = (workspaceId: string) => {
-        let pending = configurations.get(workspaceId);
-        if (!pending) {
-          pending = this.policies.getConfig(workspaceId);
-          configurations.set(workspaceId, pending);
-        }
-        return pending;
-      };
+      const projects = await this.projects.list();
+      const automation = await this.policies.getConfig();
       const inspectionResults = await Promise.allSettled(
-        configuredProjects.map(async (project) => {
-          const automation = await configurationFor(project.workspaceId);
+        projects.map(async (project) => {
           if (!automation.autoInspectionEnabled) return null;
           return {
-            project: await this.projects.inspectVersion(
-              project.id,
-              project.workspaceId,
-              'SCHEDULED',
-            ),
-            automation,
+            project: await this.projects.inspectVersion(project.id, 'SCHEDULED'),
           };
         }),
       );
@@ -75,7 +57,7 @@ export class AutomationScheduler
         ({ project }) => project.checkStatus === 'FAILED',
       );
       const analysisResults = await Promise.allSettled(
-        inspected.map(async ({ project, automation }) => {
+        inspected.map(async ({ project }) => {
           if (
             project.checkStatus !== 'SUCCESS' ||
             project.pendingCommitCount < 1 ||
@@ -83,7 +65,7 @@ export class AutomationScheduler
           ) {
             return;
           }
-          await this.analyses.create(project.id, project.workspaceId);
+          await this.analyses.create(project.id);
         }),
       );
       const automationFailures = analysisResults.filter(
@@ -92,7 +74,7 @@ export class AutomationScheduler
       const inspectionFailures = inspectionResults.filter(
         (result) => result.status === 'rejected',
       ).length;
-      const skipped = configuredProjects.length - inspected.length - inspectionFailures;
+      const skipped = projects.length - inspected.length - inspectionFailures;
       this.logger.log(
         `生产版本巡检完成：${inspected.length} 个已执行，${skipped} 个已关闭，${failed.length + inspectionFailures} 个失败，${automationFailures} 个自动分析触发失败`,
       );

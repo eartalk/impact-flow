@@ -14,8 +14,6 @@ import { MysqlIdentityRepository } from './mysql-identity.repository';
 import { PasswordHasher } from '../security/password-hasher';
 import { AUTOMATION_POLICY_REPOSITORY } from '../../core/ports/automation-policy.repository';
 import { MysqlAutomationPolicyRepository } from './mysql-automation-policy.repository';
-import { WORKSPACE_REPOSITORY } from '../../core/ports/workspace.repository';
-import { MysqlWorkspaceRepository } from './mysql-workspace.repository';
 import { AUDIT_REPOSITORY } from '../../core/ports/audit.repository';
 import { MysqlAuditRepository } from './mysql-audit.repository';
 
@@ -29,7 +27,6 @@ import { MysqlAuditRepository } from './mysql-audit.repository';
     MysqlPendingNotificationRepository,
     MysqlIdentityRepository,
     MysqlAutomationPolicyRepository,
-    MysqlWorkspaceRepository,
     MysqlAuditRepository,
     SecretCipher,
     PasswordHasher,
@@ -58,10 +55,6 @@ import { MysqlAuditRepository } from './mysql-audit.repository';
       useExisting: MysqlAutomationPolicyRepository,
     },
     {
-      provide: WORKSPACE_REPOSITORY,
-      useExisting: MysqlWorkspaceRepository,
-    },
-    {
       provide: AUDIT_REPOSITORY,
       useExisting: MysqlAuditRepository,
     },
@@ -73,7 +66,6 @@ import { MysqlAuditRepository } from './mysql-audit.repository';
     PENDING_NOTIFICATION_REPOSITORY,
     IDENTITY_REPOSITORY,
     AUTOMATION_POLICY_REPOSITORY,
-    WORKSPACE_REPOSITORY,
     AUDIT_REPOSITORY,
     DatabaseService,
     SecretCipher,
