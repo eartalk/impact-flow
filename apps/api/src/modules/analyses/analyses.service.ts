@@ -371,6 +371,9 @@ export class AnalysesService {
         ...analysisContext,
         requirements: requirementContext,
       };
+      this.logger.log(
+        `需求文档上下文：${requirementContext.length} 篇（需求源服务${this.requirementSources ? '已注入' : '未注入'}，变更文件 ${relevance.analysisFiles.length} 个）`,
+      );
       await this.updateProgress(task.id, 'EXPLORING_DEPENDENCIES', 74, '正在沿调用链查找业务入口与关联测试', workerId);
       const impact = relevance.analysisFiles.length
         ? this.impactAnalyzer.analyze({
