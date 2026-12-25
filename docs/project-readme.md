@@ -140,6 +140,11 @@ POST /api/pending-notification-config/test
 GET  /api/pending-notification-config/logs
 GET  /api/automation-config
 PATCH /api/automation-config
+GET  /api/quality-report?days=30
+POST /api/ci/projects/:id/inspect-and-analyze
+POST /api/ci/projects/:id/range-analyses
+GET  /api/ci/analyses/:id
+GET  /api/ci/analyses/:id/report.md
 ```
 
 首次分析使用生产分支当前提交的第一父提交作为基线；之后使用项目上一次成功分析的目标 Commit 作为基线。只有 Git Diff 成功后才推进基线，失败任务不会影响下一次分析。
