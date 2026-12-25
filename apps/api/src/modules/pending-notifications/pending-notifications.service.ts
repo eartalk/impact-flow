@@ -127,6 +127,32 @@ export class PendingNotificationsService {
     return true;
   }
 
+  /**
+   * 仅在巡检状态发生「成功 → 失败 / 失败 → 成功」切换时通知，
+   * 避免持续失败时每 5 分钟重复刷屏。复用的仍是“待检测通知”的钉钉配置。
+   */
+  async notifyInspectionTransitions(input: {
+    failed: Project[];
+    recovered: Project[];
+  }) {
+    if (!input.failed.length && !input.recovered.length) return false;
+    const config = await this.repository.findConfig();
+    if (!config.enabled || !config.webhookEncrypted) return false;
+    await this.gateway.sendInspectionAlert({
+      webhook: this.cipher.decrypt(config.webhookEncrypted),
+      failed: input.failed.map((project) => ({
+        projectName: project.name,
+        projectCode: project.code,
+        errorMessage: project.checkError ?? '未知巡检错误',
+      })),
+      recovered: input.recovered.map((project) => ({
+        projectName: project.name,
+        projectCode: project.code,
+      })),
+    });
+    return true;
+  }
+
   private describe(error: unknown): { code: string; message: string } {
     const message = error instanceof Error ? error.message : String(error);
     if (isNotificationDeliveryError(error)) {

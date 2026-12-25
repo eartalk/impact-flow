@@ -65,6 +65,25 @@ describe('DingTalkNotificationAdapter', () => {
     expect((error as NotificationDeliveryError).message).toContain('invalid token');
   });
 
+  it('sends inspection failures and recoveries as text lines', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({ errcode: 0, errmsg: 'ok' }),
+    }) as unknown as typeof fetch;
+    const adapter = new DingTalkNotificationAdapter();
+
+    await adapter.sendInspectionAlert({
+      webhook: 'https://oapi.dingtalk.com/robot/send?access_token=test-token',
+      failed: [{ projectName: '订单服务', projectCode: 'order', errorMessage: 'boom\nline2' }],
+      recovered: [{ projectName: '评论服务', projectCode: 'comment' }],
+    });
+
+    const request = (global.fetch as jest.Mock).mock.calls[0][1];
+    expect(JSON.parse(request.body).text.content).toContain('[巡检失败] 订单服务 (order)：boom line2');
+    expect(JSON.parse(request.body).text.content).toContain('[巡检恢复] 评论服务 (comment)');
+  });
+
   it('falls back to an HTTP status code when errcode is absent', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: false,

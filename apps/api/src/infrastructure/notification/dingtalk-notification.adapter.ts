@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   NotificationDeliveryError,
+  type InspectionAlertInput,
   type NotificationGateway,
   type PendingChangeNotification,
 } from '../../core/ports/notification.gateway';
@@ -34,6 +35,29 @@ export class DingTalkNotificationAdapter implements NotificationGateway {
       text: {
         content: 'Impact Flow：钉钉待检测通知连接测试成功。',
       },
+    });
+  }
+
+  async sendInspectionAlert(input: InspectionAlertInput) {
+    const lines: string[] = [];
+    for (const item of input.failed.slice(0, 5)) {
+      lines.push(
+        `[巡检失败] ${item.projectName} (${item.projectCode})：${item.errorMessage.replace(/\s+/g, ' ').slice(0, 160)}`,
+      );
+    }
+    if (input.failed.length > 5) {
+      lines.push(`… 另有 ${input.failed.length - 5} 个服务巡检失败`);
+    }
+    for (const item of input.recovered.slice(0, 5)) {
+      lines.push(`[巡检恢复] ${item.projectName} (${item.projectCode})`);
+    }
+    if (input.recovered.length > 5) {
+      lines.push(`… 另有 ${input.recovered.length - 5} 个服务巡检恢复`);
+    }
+    if (!lines.length) return;
+    await this.send(input.webhook, {
+      msgtype: 'text',
+      text: { content: lines.join('\n') },
     });
   }
 

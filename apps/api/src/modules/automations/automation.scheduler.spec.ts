@@ -21,6 +21,7 @@ describe('AutomationScheduler', () => {
       projects as never,
       analyses as never,
       policies as never,
+      { notifyInspectionTransitions: jest.fn() } as never,
     );
 
     await (scheduler as unknown as { inspect(): Promise<void> }).inspect();
@@ -51,12 +52,47 @@ describe('AutomationScheduler', () => {
       projects as never,
       analyses as never,
       policies as never,
+      { notifyInspectionTransitions: jest.fn() } as never,
     );
 
     await (scheduler as unknown as { inspect(): Promise<void> }).inspect();
 
     expect(projects.inspectVersion).not.toHaveBeenCalled();
     expect(analyses.create).not.toHaveBeenCalled();
+  });
+
+  it('notifies only when an inspection transitions from success to failed', async () => {
+    const before = inspectedProject();
+    const after = {
+      ...before,
+      checkStatus: 'FAILED' as const,
+      checkError: 'remote permission denied',
+    };
+    const projects = {
+      cleanupInspectionLogs: jest.fn().mockResolvedValue(undefined),
+      list: jest.fn().mockResolvedValue([before]),
+      inspectVersion: jest.fn().mockResolvedValue(after),
+    };
+    const notifications = { notifyInspectionTransitions: jest.fn().mockResolvedValue(true) };
+    const scheduler = new AutomationScheduler(
+      projects as never,
+      { create: jest.fn() } as never,
+      {
+        getConfig: jest.fn().mockResolvedValue({
+          autoInspectionEnabled: true,
+          autoChangeAnalysisEnabled: false,
+          updatedAt: null,
+        }),
+      } as never,
+      notifications as never,
+    );
+
+    await (scheduler as unknown as { inspect(): Promise<void> }).inspect();
+
+    expect(notifications.notifyInspectionTransitions).toHaveBeenCalledWith({
+      failed: [after],
+      recovered: [],
+    });
   });
 });
 

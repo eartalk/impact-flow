@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { AnalysesService } from '../analyses/analyses.service';
 import { ProjectsService } from '../projects/projects.service';
+import { PendingNotificationsService } from '../pending-notifications/pending-notifications.service';
 import { AutomationPoliciesService } from './automation-policies.service';
 
 @Injectable()
@@ -20,6 +21,7 @@ export class AutomationScheduler
     private readonly projects: ProjectsService,
     private readonly analyses: AnalysesService,
     private readonly policies: AutomationPoliciesService,
+    private readonly notifications: PendingNotificationsService,
   ) {}
 
   onApplicationBootstrap() {
@@ -45,8 +47,10 @@ export class AutomationScheduler
       const inspectionResults = await Promise.allSettled(
         projects.map(async (project) => {
           if (!automation.autoInspectionEnabled) return null;
+          const previousStatus = project.checkStatus;
           return {
             project: await this.projects.inspectVersion(project.id, 'SCHEDULED'),
+            previousStatus,
           };
         }),
       );
@@ -56,6 +60,30 @@ export class AutomationScheduler
       const failed = inspected.filter(
         ({ project }) => project.checkStatus === 'FAILED',
       );
+      const newlyFailed = inspected
+        .filter(
+          ({ project, previousStatus }) =>
+            project.checkStatus === 'FAILED' && previousStatus !== 'FAILED',
+        )
+        .map(({ project }) => project);
+      const recovered = inspected
+        .filter(
+          ({ project, previousStatus }) =>
+            project.checkStatus !== 'FAILED' && previousStatus === 'FAILED',
+        )
+        .map(({ project }) => project);
+      if (newlyFailed.length || recovered.length) {
+        try {
+          await this.notifications.notifyInspectionTransitions({
+            failed: newlyFailed,
+            recovered,
+          });
+        } catch (error) {
+          this.logger.warn(
+            `巡检状态通知发送失败：${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
       const analysisResults = await Promise.allSettled(
         inspected.map(async ({ project }) => {
           if (

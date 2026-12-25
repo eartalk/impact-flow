@@ -12,8 +12,22 @@ export interface PendingChangeNotification {
   commits: CommitSummary[];
 }
 
+export interface InspectionAlertInput {
+  webhook: string;
+  failed: Array<{
+    projectName: string;
+    projectCode: string;
+    errorMessage: string;
+  }>;
+  recovered: Array<{
+    projectName: string;
+    projectCode: string;
+  }>;
+}
+
 export interface NotificationGateway {
   sendPendingChange(input: PendingChangeNotification): Promise<void>;
+  sendInspectionAlert(input: InspectionAlertInput): Promise<void>;
   test(webhook: string): Promise<void>;
 }
 

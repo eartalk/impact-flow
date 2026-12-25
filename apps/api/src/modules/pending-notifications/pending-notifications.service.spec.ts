@@ -80,6 +80,7 @@ describe('PendingNotificationsService', () => {
     const repository = new FakeRepository();
     const gateway: NotificationGateway = {
       sendPendingChange: jest.fn().mockResolvedValue(undefined),
+      sendInspectionAlert: jest.fn().mockResolvedValue(undefined),
       test: jest.fn().mockResolvedValue(undefined),
     };
     const cipher = {
@@ -227,5 +228,31 @@ describe('PendingNotificationsService', () => {
     await service.listDeliveries(query);
 
     expect(repository.lastQuery).toEqual({ query });
+  });
+
+  it('sends an alert only when an inspection status transition exists', async () => {
+    const { service, gateway, repository } = setup();
+    await enableNotifications(service);
+    const project = {
+      ...notificationInput().project,
+      code: 'order-service',
+      checkStatus: 'FAILED' as const,
+      checkError: 'remote permission denied',
+    };
+
+    await expect(
+      service.notifyInspectionTransitions({ failed: [project], recovered: [] }),
+    ).resolves.toBe(true);
+    expect(gateway.sendInspectionAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        failed: [expect.objectContaining({
+          projectCode: 'order-service',
+          errorMessage: 'remote permission denied',
+        })],
+      }),
+    );
+    await expect(
+      service.notifyInspectionTransitions({ failed: [], recovered: [] }),
+    ).resolves.toBe(false);
   });
 });
