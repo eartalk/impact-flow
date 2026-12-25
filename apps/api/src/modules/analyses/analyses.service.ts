@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   ANALYSIS_REPOSITORY,
@@ -35,7 +36,10 @@ import { ChangeRelevancePolicy } from '../../core/services/change-relevance.poli
 import {
   buildAnalysisTestPlan,
   enrichRegressionPlan,
+  matchBusinessModulesByPaths,
 } from '../../core/services/business-catalog';
+import { RequirementSourcesService } from '../requirement-sources/requirement-sources.service';
+import type { RequirementReference } from '@impact-flow/contracts';
 
 @Injectable()
 export class AnalysesService {
@@ -56,6 +60,8 @@ export class AnalysesService {
     private readonly symbols: SymbolAnalyzerGateway,
     @Inject(AI_ANALYZER_GATEWAY)
     private readonly aiAnalyzer: AiAnalyzerGateway,
+    @Optional()
+    private readonly requirementSources?: RequirementSourcesService,
   ) {}
 
   list() {
@@ -346,6 +352,25 @@ export class AnalysesService {
         capturedAt: new Date().toISOString(),
         relevance: relevance.summary,
       };
+      let requirementContext: RequirementReference[] = [];
+      if (relevance.analysisFiles.length && this.requirementSources) {
+        const moduleNames = matchBusinessModulesByPaths(
+          relevance.analysisFiles.map((file) => file.path),
+        ).map((module) => module.name);
+        try {
+          requirementContext = await this.requirementSources.retrieveRequirementContext([
+            ...moduleNames,
+            ...result.commits.slice(0, 10).map((commit) => commit.subject),
+            ...relevance.analysisFiles.slice(0, 30).map((file) => file.path.split('/').pop() ?? file.path),
+          ]);
+        } catch (error) {
+          this.logger.warn(`需求文档检索跳过：${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      const analysisContextWithRequirements = {
+        ...analysisContext,
+        requirements: requirementContext,
+      };
       await this.updateProgress(task.id, 'EXPLORING_DEPENDENCIES', 74, '正在沿调用链查找业务入口与关联测试', workerId);
       const impact = relevance.analysisFiles.length
         ? this.impactAnalyzer.analyze({
@@ -376,7 +401,8 @@ export class AnalysesService {
           additions: analysisAdditions,
           deletions: analysisDeletions,
           changeEvidence: analysisEvidence,
-          analysisContext,
+          analysisContext: analysisContextWithRequirements,
+          requirementContext,
           changeUnits,
           ruleAnalysis: {
             riskLevel: impact.riskLevel,
@@ -410,7 +436,7 @@ export class AnalysesService {
         regressionSuggestions: regressionPlan.targets,
         ...symbolAnalysis,
         changeEvidence: analysisEvidence,
-        analysisContext,
+        analysisContext: analysisContextWithRequirements,
         changeUnits,
         regressionPlan,
       }, workerId);

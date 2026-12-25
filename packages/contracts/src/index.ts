@@ -100,6 +100,15 @@ export interface AnalysisContextSnapshot {
   analyzerVersion: string;
   capturedAt: string;
   relevance?: ChangeRelevanceSummary;
+  /** 本次变更检索到的需求文档片段，只作为分析依据。 */
+  requirements?: RequirementReference[];
+}
+
+export interface RequirementReference {
+  documentId: string;
+  title: string;
+  url: string;
+  excerpt: string;
 }
 
 export type ChangeKind =

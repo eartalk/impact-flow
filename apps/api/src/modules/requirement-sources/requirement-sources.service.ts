@@ -229,6 +229,66 @@ export class RequirementSourcesService {
     }
   }
 
+  /**
+   * 为一次代码变更检索需求文档。只返回文档片段和原文链接，不把整份文档注入 AI。
+   */
+  async retrieveRequirementContext(queries: string[], limit = 3) {
+    const db = await this.database.connection();
+    const [rows] = await db.query<any[]>(
+      `SELECT id, title, url, content FROM requirement_document
+       WHERE title <> '' OR content <> '' ORDER BY synced_at DESC LIMIT 1000`,
+    );
+    const stopWords = new Set([
+      '新增', '修改', '修复', '优化', '支持', '功能', '需求', '接口', '问题', '调整',
+      '增加', '提高', '更新', '项目', '系统', '页面', '数据', '实现', '处理', '返回',
+    ]);
+    const terms = new Set<string>();
+    for (const query of queries) {
+      const text = query.toLowerCase().replace(/\s+/g, ' ');
+      for (const word of text.match(/[a-z][a-z0-9_]{3,}/g) ?? []) {
+        if (!stopWords.has(word)) terms.add(word);
+      }
+      for (const chunk of text.match(/[\u4e00-\u9fff]{2,}/g) ?? []) {
+        if (chunk.length <= 8 && !stopWords.has(chunk)) terms.add(chunk);
+        for (let i = 0; i < chunk.length - 1; i += 1) {
+          const term = chunk.slice(i, i + 2);
+          if (!stopWords.has(term)) terms.add(term);
+        }
+      }
+    }
+    const candidates = rows.map((row) => {
+      const title = String(row.title ?? '');
+      const content = String(row.content ?? '');
+      let score = 0;
+      let matchedTerm = '';
+      for (const term of terms) {
+        if (!term) continue;
+        const weight = term.length >= 4 ? 4 : term.length === 3 ? 3 : term.length === 2 ? 1 : 1;
+        if (title.toLowerCase().includes(term)) {
+          score += weight * 5;
+          matchedTerm ||= term;
+        }
+        if (content.toLowerCase().includes(term)) {
+          score += weight;
+          matchedTerm ||= term;
+        }
+      }
+      const clean = content.replace(/\s+/g, ' ').trim();
+      const at = matchedTerm ? Math.max(0, clean.toLowerCase().indexOf(matchedTerm)) : 0;
+      const excerpt = clean ? clean.slice(Math.max(0, at - 100), at + 300) : title;
+      return {
+        documentId: String(row.id),
+        title,
+        url: String(row.url ?? ''),
+        excerpt,
+        score,
+      };
+    }).filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
+    return candidates.map(({ score: _score, ...item }) => item);
+  }
+
   private async refreshTools() {
     const source = await this.getSource();
     const provider = this.createProvider(source, source.oauth_state ?? randomBytes(16).toString('hex'));

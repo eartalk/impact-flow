@@ -6,9 +6,10 @@ import { SYMBOL_ANALYZER_GATEWAY } from '../../core/ports/symbol-analyzer.gatewa
 import { TypeScriptSymbolAnalyzer } from '../../infrastructure/typescript/typescript-symbol.analyzer';
 import { AiConfigsModule } from '../ai-configs/ai-configs.module';
 import { AnalysisWorker } from './analysis.worker';
+import { RequirementSourcesModule } from '../requirement-sources/requirement-sources.module';
 
 @Module({
-  imports: [ProjectsModule, AiConfigsModule],
+  imports: [ProjectsModule, AiConfigsModule, RequirementSourcesModule],
   controllers: [AnalysesController],
   providers: [
     AnalysesService,

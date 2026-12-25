@@ -8,6 +8,7 @@ import type {
   CommitSummary,
   ImpactModule,
   RegressionSuggestion,
+  RequirementReference,
   RiskLevel,
   SymbolChange,
   SymbolImpact,
@@ -25,6 +26,7 @@ export interface AiAnalysisInput {
   deletions: number;
   changeEvidence: ChangeEvidence[];
   analysisContext?: AnalysisContextSnapshot;
+  requirementContext?: RequirementReference[];
   changeUnits?: ChangeUnit[];
   ruleAnalysis: {
     riskLevel: RiskLevel;

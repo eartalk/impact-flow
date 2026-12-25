@@ -22,6 +22,16 @@ export function renderAnalysisReport(task: AnalysisTask, maxTargets = 20): strin
   if (task.errorMessage) lines.push(`- 错误：${task.errorMessage}`);
   lines.push('');
 
+  const requirements = task.analysisContext?.requirements ?? [];
+  if (requirements.length) {
+    lines.push('## 本次匹配的需求依据');
+    lines.push('');
+    for (const requirement of requirements) {
+      lines.push(`- [${requirement.title}](${requirement.url})：${requirement.excerpt}`);
+    }
+    lines.push('');
+  }
+
   if (task.impactedModules?.length) {
     lines.push('## 影响模块');
     lines.push('');
