@@ -1,0 +1,294 @@
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { randomBytes } from 'node:crypto';
+import type { RowDataPacket } from 'mysql2/promise';
+import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
+import { auth } from '@modelcontextprotocol/sdk/client/auth.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type {
+  OAuthClientInformationMixed,
+  OAuthClientMetadata,
+  OAuthTokens,
+} from '@modelcontextprotocol/sdk/shared/auth.js';
+import { DatabaseService } from '../../infrastructure/persistence/database.service';
+import { SecretCipher } from '../../infrastructure/security/secret-cipher';
+
+const DINGTALK_SOURCE_ID = 'dingtalk-docs';
+const DINGTALK_OAUTH_URL = 'https://mcp-gw.dingtalk.com/oauth/server/doc';
+
+interface SourceRow extends RowDataPacket {
+  id: string;
+  provider: string;
+  name: string;
+  oauth_url: string;
+  status: string;
+  client_information_encrypted: string | null;
+  tokens_encrypted: string | null;
+  code_verifier_encrypted: string | null;
+  oauth_state: string | null;
+  authorization_url: string | null;
+  tools_json: unknown;
+  last_error: string | null;
+  last_synced_at: string | null;
+}
+
+@Injectable()
+export class RequirementSourcesService {
+  private readonly logger = new Logger(RequirementSourcesService.name);
+
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly config: ConfigService,
+    private readonly cipher: SecretCipher,
+  ) {}
+
+  async listSources() {
+    await this.ensureDingTalkSource();
+    const db = await this.database.connection();
+    const [rows] = await db.query<SourceRow[]>(
+      `SELECT id, provider, name, oauth_url, status, tools_json, last_error,
+              last_synced_at, updated_at
+       FROM requirement_source ORDER BY created_at`,
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      provider: row.provider,
+      name: row.name,
+      oauthUrl: row.oauth_url,
+      status: row.status,
+      connected: row.status === 'CONNECTED',
+      tools: this.parseJson(row.tools_json),
+      lastError: row.last_error,
+      lastSyncedAt: row.last_synced_at,
+      updatedAt: (row as unknown as { updated_at?: string }).updated_at ?? null,
+    }));
+  }
+
+  async startDingTalkOAuth() {
+    const source = await this.ensureDingTalkSource();
+    const registered = this.decryptJson(source.client_information_encrypted) as
+      | { redirect_uris?: string[] }
+      | undefined;
+    const redirectUri = this.redirectUri();
+    if (registered?.redirect_uris?.length && !registered.redirect_uris.includes(redirectUri)) {
+      // localhost 注册的客户端不能用于生产回跳地址，丢弃后按当前回跳地址重新动态注册。
+      const db = await this.database.connection();
+      await db.execute(
+        'UPDATE requirement_source SET client_information_encrypted = NULL WHERE id = ?',
+        [source.id],
+      );
+    }
+    const state = randomBytes(24).toString('hex');
+    const db = await this.database.connection();
+    await db.execute(
+      `UPDATE requirement_source
+       SET oauth_state = ?, authorization_url = NULL, tokens_encrypted = NULL,
+           code_verifier_encrypted = NULL, last_error = NULL, status = 'AUTHORIZING'
+       WHERE id = ?`,
+      [state, source.id],
+    );
+    const fresh = await this.getSource();
+    const provider = this.createProvider(fresh, state);
+    try {
+      const result = await auth(provider, { serverUrl: fresh.oauth_url });
+      const updated = await this.getSource();
+      if (result === 'AUTHORIZED') {
+        await this.markConnected();
+      }
+      return {
+        status: result,
+        authorizationUrl: updated.authorization_url,
+      };
+    } catch (error) {
+      await this.recordError(error);
+      throw error;
+    }
+  }
+
+  async completeDingTalkOAuth(code: string | undefined, state: string | undefined) {
+    if (!code || !state) throw new BadRequestException('缺少 OAuth code 或 state');
+    const source = await this.ensureDingTalkSource();
+    if (!source.oauth_state || source.oauth_state !== state) {
+      throw new BadRequestException('OAuth state 不匹配，请重新发起钉钉授权');
+    }
+    const provider = this.createProvider(source, state);
+    try {
+      const result = await auth(provider, {
+        serverUrl: source.oauth_url,
+        authorizationCode: code,
+      });
+      if (result === 'AUTHORIZED') await this.markConnected();
+    } catch (error) {
+      await this.recordError(error);
+      throw error;
+    }
+    await this.refreshTools().catch(async (error) => {
+      this.logger.warn(`钉钉 MCP 工具读取失败：${error instanceof Error ? error.message : String(error)}`);
+      await this.recordError(error);
+    });
+    return { ok: true, status: (await this.getSource()).status };
+  }
+
+  async getDingTalkTools() {
+    const source = await this.getSource();
+    if (source.status !== 'CONNECTED') throw new BadRequestException('钉钉文档尚未授权');
+    return this.refreshTools();
+  }
+
+  private async refreshTools() {
+    const source = await this.getSource();
+    const provider = this.createProvider(source, source.oauth_state ?? randomBytes(16).toString('hex'));
+    const transport = new StreamableHTTPClientTransport(new URL(source.oauth_url), { authProvider: provider });
+    const client = new Client({ name: 'impact-flow', version: '0.1.0' }, { capabilities: {} });
+    try {
+      await client.connect(transport);
+      const result = await client.listTools();
+      const tools = result.tools.map((tool) => ({
+        name: tool.name,
+        description: tool.description ?? '',
+      }));
+      const db = await this.database.connection();
+      await db.execute('UPDATE requirement_source SET tools_json = ? WHERE id = ?', [JSON.stringify(tools), source.id]);
+      return tools;
+    } finally {
+      await client.close().catch(() => undefined);
+    }
+  }
+
+  private createProvider(source: SourceRow, state: string): OAuthClientProvider {
+    const service = this;
+    const redirectUri = this.redirectUri();
+    return {
+      get redirectUrl() {
+        return redirectUri;
+      },
+      get clientMetadata(): OAuthClientMetadata {
+        return {
+          client_name: 'Impact Flow 回归分析',
+          redirect_uris: [redirectUri],
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'none',
+        };
+      },
+      state: () => state,
+      clientInformation: async (): Promise<OAuthClientInformationMixed | undefined> =>
+        service.decryptJson(source.client_information_encrypted) ?? undefined,
+      saveClientInformation: async (information) => {
+        const db = await service.database.connection();
+        await db.execute(
+          'UPDATE requirement_source SET client_information_encrypted = ? WHERE id = ?',
+          [service.cipher.encrypt(JSON.stringify(information)), source.id],
+        );
+      },
+      tokens: async (): Promise<OAuthTokens | undefined> =>
+        service.decryptJson(source.tokens_encrypted) ?? undefined,
+      saveTokens: async (tokens) => {
+        const db = await service.database.connection();
+        await db.execute(
+          `UPDATE requirement_source SET tokens_encrypted = ?, status = 'CONNECTED', last_error = NULL WHERE id = ?`,
+          [service.cipher.encrypt(JSON.stringify(tokens)), source.id],
+        );
+      },
+      redirectToAuthorization: async (authorizationUrl) => {
+        const db = await service.database.connection();
+        await db.execute(
+          'UPDATE requirement_source SET authorization_url = ?, status = ? WHERE id = ?',
+          [authorizationUrl.toString(), 'AUTHORIZATION_REQUIRED', source.id],
+        );
+      },
+      saveCodeVerifier: async (verifier) => {
+        const db = await service.database.connection();
+        await db.execute(
+          'UPDATE requirement_source SET code_verifier_encrypted = ? WHERE id = ?',
+          [service.cipher.encrypt(verifier), source.id],
+        );
+      },
+      codeVerifier: async () => {
+        const verifier = service.decryptString(source.code_verifier_encrypted);
+        if (!verifier) throw new Error('未找到 OAuth PKCE verifier，请重新发起授权');
+        return verifier;
+      },
+      invalidateCredentials: async (scope) => {
+        const db = await service.database.connection();
+        if (scope === 'tokens' || scope === 'all') {
+          await db.execute(
+            `UPDATE requirement_source SET tokens_encrypted = NULL, status = 'NEEDS_REAUTH' WHERE id = ?`,
+            [source.id],
+          );
+        }
+        if (scope === 'client' || scope === 'all') {
+          await db.execute(
+            'UPDATE requirement_source SET client_information_encrypted = NULL WHERE id = ?',
+            [source.id],
+          );
+        }
+      },
+    };
+  }
+
+  private redirectUri() {
+    const origin = (this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:5173').replace(/\/+$/, '');
+    return `${origin}/api/requirement-sources/oauth/callback`;
+  }
+
+  private async ensureDingTalkSource(): Promise<SourceRow> {
+    const db = await this.database.connection();
+    await db.execute(
+      `INSERT IGNORE INTO requirement_source (id, provider, name, oauth_url, status)
+       VALUES (?, 'DINGTALK_DOCS', '钉钉需求文档', ?, 'DISCONNECTED')`,
+      [DINGTALK_SOURCE_ID, DINGTALK_OAUTH_URL],
+    );
+    return this.getSource();
+  }
+
+  private async getSource(): Promise<SourceRow> {
+    const db = await this.database.connection();
+    const [rows] = await db.query<SourceRow[]>(
+      'SELECT * FROM requirement_source WHERE id = ? LIMIT 1',
+      [DINGTALK_SOURCE_ID],
+    );
+    if (!rows[0]) throw new BadRequestException('需求文档来源尚未初始化');
+    return rows[0];
+  }
+
+  private async markConnected() {
+    const db = await this.database.connection();
+    await db.execute(
+      `UPDATE requirement_source SET status = 'CONNECTED', last_error = NULL, authorization_url = NULL WHERE id = ?`,
+      [DINGTALK_SOURCE_ID],
+    );
+  }
+
+  private async recordError(error: unknown) {
+    const message = (error instanceof Error ? error.message : String(error)).slice(0, 1900);
+    const db = await this.database.connection();
+    await db.execute(
+      `UPDATE requirement_source SET last_error = ?, status = IF(status = 'CONNECTED', 'NEEDS_REAUTH', status) WHERE id = ?`,
+      [message, DINGTALK_SOURCE_ID],
+    );
+  }
+
+  private decryptJson(value: string | null): any {
+    const plain = this.decryptString(value);
+    if (!plain) return undefined;
+    return JSON.parse(plain);
+  }
+
+  private decryptString(value: string | null): string | undefined {
+    if (!value) return undefined;
+    try {
+      return this.cipher.decrypt(value);
+    } catch {
+      return undefined;
+    }
+  }
+
+  private parseJson(value: unknown) {
+    if (typeof value === 'string') {
+      try { return JSON.parse(value); } catch { return null; }
+    }
+    return value ?? null;
+  }
+}

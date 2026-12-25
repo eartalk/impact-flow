@@ -10,6 +10,7 @@ import { AutomationsModule } from './modules/automations/automations.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { CiModule } from './modules/ci/ci.module';
 import { QualityModule } from './modules/quality/quality.module';
+import { RequirementSourcesModule } from './modules/requirement-sources/requirement-sources.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { QualityModule } from './modules/quality/quality.module';
     AuditModule,
     CiModule,
     QualityModule,
+    RequirementSourcesModule,
   ],
   controllers: [HealthController],
 })

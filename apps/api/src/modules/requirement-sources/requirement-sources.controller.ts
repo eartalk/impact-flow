@@ -1,0 +1,64 @@
+import { Controller, Get, Post, Query, Res } from '@nestjs/common';
+import { AdminOnly, Public } from '../auth/auth.decorators';
+import { RequirementSourcesService } from './requirement-sources.service';
+
+@Controller('requirement-sources')
+export class RequirementSourcesController {
+  constructor(private readonly sources: RequirementSourcesService) {}
+
+  @AdminOnly()
+  @Get()
+  list() {
+    return this.sources.listSources();
+  }
+
+  /** 发起钉钉文档 MCP OAuth 授权，返回钉钉登录授权 URL。 */
+  @AdminOnly()
+  @Post('dingtalk/connect')
+  connect() {
+    return this.sources.startDingTalkOAuth();
+  }
+
+  @AdminOnly()
+  @Get('dingtalk/tools')
+  tools() {
+    return this.sources.getDingTalkTools();
+  }
+
+  /** 钉钉 OAuth 回调地址，不能要求浏览器 Cookie。 */
+  @Public()
+  @Get('oauth/callback')
+  async callback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') error: string | undefined,
+    @Res() response: any,
+  ) {
+    if (error) {
+      response.status(400).type('text/html').send(page('授权未完成', `钉钉返回：${escapeHtml(error)}`));
+      return;
+    }
+    try {
+      const result = await this.sources.completeDingTalkOAuth(code, state);
+      response.type('text/html').send(
+        page('钉钉文档已连接', result.status === 'CONNECTED'
+          ? '授权成功，可以关闭此页面回到 Impact Flow。'
+          : `授权状态：${escapeHtml(result.status)}`),
+      );
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      response.status(400).type('text/html').send(page('授权失败', escapeHtml(message)));
+    }
+  }
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[character] ?? character));
+}
+
+function page(title: string, message: string) {
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title></head>
+<body style="font-family:system-ui;padding:48px;color:#263445"><h1>${title}</h1><p>${message}</p></body></html>`;
+}
