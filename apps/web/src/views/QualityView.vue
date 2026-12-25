@@ -80,6 +80,11 @@ onMounted(load);
           <small>确认 {{ report.regressionTargets.feedback.confirmed }} · 排除 {{ report.regressionTargets.feedback.excluded }} · 待确认 {{ report.regressionTargets.feedback.pending }}</small>
         </article>
         <article>
+          <span>业务模块归属率</span>
+          <strong>{{ pct(report.businessAttribution.attributionRate) }}</strong>
+          <small>{{ report.businessAttribution.targetsWithBusinessModules }} 个回归目标已归属模块 · {{ report.businessAttribution.targetsWithAutomatedTests }} 个有自动化测试</small>
+        </article>
+        <article>
           <span>巡检成功率</span>
           <strong>{{ pct(report.inspections.successRate) }}</strong>
           <small>{{ report.inspections.total }} 次巡检</small>
@@ -103,6 +108,9 @@ onMounted(load);
             </div>
             <div v-for="[key, count] in entries(report.regressionTargets.byCoverageStatus)" :key="`s-${key}`">
               <dt>覆盖状态 {{ key }}</dt><dd>{{ count }}</dd>
+            </div>
+            <div v-for="[key, count] in entries(report.businessAttribution.byModule)" :key="`m-${key}`">
+              <dt>业务模块 {{ key }}</dt><dd>{{ count }}</dd>
             </div>
           </dl>
         </section>

@@ -708,6 +708,13 @@ export interface QualityReport {
       decisionRate: number | null;
     };
   };
+  businessAttribution: {
+    targetsWithBusinessModules: number;
+    attributionRate: number | null;
+    targetsWithAutomatedTests: number;
+    testCoverageRate: number | null;
+    byModule: Record<string, number>;
+  };
   inspections: {
     total: number;
     byStatus: Record<string, number>;

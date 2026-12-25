@@ -51,6 +51,14 @@ export class QualityService {
     };
     const durations: number[] = [];
     let successful = 0;
+    const businessAttribution: QualityReport['businessAttribution'] = {
+      targetsWithBusinessModules: 0,
+      attributionRate: null,
+      targetsWithAutomatedTests: 0,
+      testCoverageRate: null,
+      byModule: {},
+    };
+    let allTargets = 0;
 
     for (const row of taskRows) {
       bump(analyses.byStatus, row.status);
@@ -69,6 +77,16 @@ export class QualityService {
         bump(targets.byPriority, target.priority ?? 'UNKNOWN');
         bump(targets.byConfidence, target.confidence ?? 'UNKNOWN');
         bump(targets.byCoverageStatus, target.coverageStatus ?? 'UNKNOWN');
+        allTargets += 1;
+        if (target.businessModules?.length) {
+          businessAttribution.targetsWithBusinessModules += 1;
+          for (const module of target.businessModules) {
+            bump(businessAttribution.byModule, module.name);
+          }
+        }
+        if (target.automatedTestPaths?.length) {
+          businessAttribution.targetsWithAutomatedTests += 1;
+        }
       }
       const feedback = parseJson<NonNullable<AnalysisTask['regressionFeedback']>>(row.regression_feedback) ?? [];
       const decisions = new Map(feedback.map((item) => [item.targetId, item.decision]));
@@ -89,6 +107,14 @@ export class QualityService {
     targets.averagePerAnalysis = successful ? Number((targets.total / successful).toFixed(1)) : null;
     const decided = targets.feedback.confirmed + targets.feedback.excluded;
     targets.feedback.decisionRate = rate(targets.feedback.confirmed, decided);
+    businessAttribution.attributionRate = rate(
+      businessAttribution.targetsWithBusinessModules,
+      allTargets,
+    );
+    businessAttribution.testCoverageRate = rate(
+      businessAttribution.targetsWithAutomatedTests,
+      allTargets,
+    );
 
     const logWhere = since ? 'WHERE started_at >= ?' : '';
     const [inspectionRows] = await db.query<CountRow[]>(
@@ -148,6 +174,7 @@ export class QualityService {
       windowDays: days ?? null,
       analyses,
       regressionTargets: targets,
+      businessAttribution,
       inspections,
       projects,
     };

@@ -15,7 +15,7 @@ describe('QualityService', () => {
           attempt_count: 1,
           regression_plan: JSON.stringify({
             targets: [
-              { id: 't1', priority: 'P0', confidence: 'HIGH', coverageStatus: 'CONFIRMED' },
+              { id: 't1', priority: 'P0', confidence: 'HIGH', coverageStatus: 'CONFIRMED', businessModules: [{ code: 'project_sign', name: '工地签到', testPath: 'tests/project_sign' }] },
               { id: 't2', priority: 'P2', confidence: 'LOW', coverageStatus: 'NEEDS_REVIEW' },
             ],
           }),
@@ -52,6 +52,13 @@ describe('QualityService', () => {
       excluded: 0,
       pending: 1,
       decisionRate: 1,
+    });
+    expect(report.businessAttribution).toEqual({
+      targetsWithBusinessModules: 1,
+      attributionRate: 0.5,
+      targetsWithAutomatedTests: 0,
+      testCoverageRate: 0,
+      byModule: { 工地签到: 1 },
     });
     expect(report.inspections.total).toBe(3);
     expect(report.inspections.topErrors[0]).toEqual({ message: 'boom', count: 1 });

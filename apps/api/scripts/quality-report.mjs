@@ -59,6 +59,13 @@ try {
     p95DurationMs: null,
     totalAttempts: 0,
   };
+  const businessAttribution = {
+    targetsWithBusinessModules: 0,
+    attributionRate: null,
+    targetsWithAutomatedTests: 0,
+    testCoverageRate: null,
+    byModule: {},
+  };
   const targets = {
     total: 0,
     averagePerAnalysis: null,
@@ -87,6 +94,15 @@ try {
         bump(targets.byPriority, target.priority ?? 'UNKNOWN');
         bump(targets.byConfidence, target.confidence ?? 'UNKNOWN');
         bump(targets.byCoverageStatus, target.coverageStatus ?? 'UNKNOWN');
+        if (target.businessModules?.length) {
+          businessAttribution.targetsWithBusinessModules += 1;
+          for (const module of target.businessModules) {
+            bump(businessAttribution.byModule, module.name);
+          }
+        }
+        if (target.automatedTestPaths?.length) {
+          businessAttribution.targetsWithAutomatedTests += 1;
+        }
       }
 
       const parsedFeedback = toObject(row.regression_feedback);
@@ -118,6 +134,12 @@ try {
   const decided = targets.feedback.confirmed + targets.feedback.excluded;
   targets.feedback.decisionRate = decided
     ? Number((targets.feedback.confirmed / decided).toFixed(3))
+    : null;
+  businessAttribution.attributionRate = targets.total
+    ? Number((businessAttribution.targetsWithBusinessModules / targets.total).toFixed(3))
+    : null;
+  businessAttribution.testCoverageRate = targets.total
+    ? Number((businessAttribution.targetsWithAutomatedTests / targets.total).toFixed(3))
     : null;
 
   const logWhere = since ? 'WHERE started_at >= ?' : '';
@@ -162,6 +184,7 @@ try {
     windowDays: days,
     analyses,
     regressionTargets: targets,
+    businessAttribution,
     inspections,
     projects,
   };
@@ -206,6 +229,9 @@ function printReport(report) {
   console.log(`  优先级 ${JSON.stringify(report.regressionTargets.byPriority)}`);
   console.log(`  置信度 ${JSON.stringify(report.regressionTargets.byConfidence)}`);
   console.log(`  覆盖状态 ${JSON.stringify(report.regressionTargets.byCoverageStatus)}`);
+  console.log(
+    `  业务归属 ${report.businessAttribution.targetsWithBusinessModules} / ${report.regressionTargets.total}（${pct(report.businessAttribution.attributionRate)}），有自动化测试 ${report.businessAttribution.targetsWithAutomatedTests}`,
+  );
   console.log(
     `  人工反馈 确认 ${report.regressionTargets.feedback.confirmed} / 排除 ${report.regressionTargets.feedback.excluded} / 待确认 ${report.regressionTargets.feedback.pending}，确认率 ${pct(report.regressionTargets.feedback.decisionRate)}`,
   );

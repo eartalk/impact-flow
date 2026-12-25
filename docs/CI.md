@@ -46,6 +46,24 @@ node scripts/ci-impact-check.mjs
 区间分析会尝试按 SHA fetch 缺失提交；提交不可达时分析任务会失败并返回 Git 错误信息。区间分析结果不会推进
 项目的 `last_analyzed_commit` 生产基线，因此不会影响正常的定时巡检。
 
+如果希望在分析完成后自动执行命中的业务模块接口测试：
+
+```bash
+export YQZ_API_TEST_DIR=/path/to/yqz-api-test
+node scripts/ci-impact-check.mjs --run-tests
+# 或设置 IMPACT_FLOW_RUN_TESTS=true
+```
+
+也可以直接用分析 ID 单独执行测试计划：
+
+```bash
+node scripts/run-business-tests.mjs <analysisId> --dry-run
+node scripts/run-business-tests.mjs <analysisId>
+```
+
+脚本调用 `/api/ci/analyses/:id/test-plan`，在 `YQZ_API_TEST_DIR` 下按模块执行
+`pytest tests/<module> -q`；默认使用项目 `.venv/bin/python`，也可以设置 `YQZ_PYTHON`。
+
 可以在 GitHub Actions 中把报告写入 Job Summary。`.github/workflows/impact-analysis.yml` 提供了一个
 `workflow_dispatch` 示例，需要在仓库 Secrets 中配置：
 

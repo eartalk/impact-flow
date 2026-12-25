@@ -9,9 +9,13 @@
  *   IMPACT_FLOW_WAIT_SECONDS 可选，等待分析完成的最长秒数（默认 600）
  *   IMPACT_FLOW_BASE_COMMIT / IMPACT_FLOW_TARGET_COMMIT 可选；两者都设置时
  *     做显式区间分析（例如 PR），不推进项目的生产基线
+ *   IMPACT_FLOW_RUN_TESTS=true（或 --run-tests）时，报告输出后按 test-plan 执行对应模块的 pytest
  *
  * 执行内容：触发巡检 → 有待检测变更则创建分析 → 轮询 → 输出 Markdown 报告。
  */
+
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const baseUrl = (process.env.IMPACT_FLOW_URL ?? 'http://127.0.0.1:3012')
   .trim()
@@ -84,4 +88,18 @@ if (task.status === 'FAILED') process.exitCode = 1;
 if (!terminal.has(task.status)) {
   console.error(`等待分析超时（${waitSeconds}s），请稍后在 Impact Flow 页面查看。`);
   process.exitCode = 1;
+}
+
+if (process.env.IMPACT_FLOW_RUN_TESTS === 'true' || process.argv.includes('--run-tests')) {
+  if (task.status !== 'SUCCESS') {
+    console.error('[Impact Flow] 分析未成功，不执行自动化接口测试。');
+    process.exitCode = 1;
+  } else {
+    const runner = fileURLToPath(new URL('./run-business-tests.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [runner, task.id], {
+      stdio: 'inherit',
+      env: process.env,
+    });
+    if (result.status !== 0) process.exitCode = 1;
+  }
 }
