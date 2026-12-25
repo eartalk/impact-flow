@@ -8,6 +8,7 @@ const user = {
   passwordHash: 'hashed',
   displayName: '管理员',
   status: 'ACTIVE' as const,
+  role: 'ADMIN' as const,
 };
 
 function newSession(): AuthSession {
@@ -17,6 +18,7 @@ function newSession(): AuthSession {
       username: user.username,
       displayName: user.displayName,
       status: 'ACTIVE',
+      role: 'ADMIN',
     },
   };
 }

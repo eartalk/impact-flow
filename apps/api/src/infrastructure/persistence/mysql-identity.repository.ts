@@ -14,6 +14,7 @@ type UserRow = RowDataPacket & {
   password_hash: string;
   display_name: string;
   status: StoredUser['status'];
+  role: StoredUser['role'];
 };
 
 type SessionRow = RowDataPacket & {
@@ -21,6 +22,7 @@ type SessionRow = RowDataPacket & {
   username: string;
   display_name: string;
   user_status: StoredUser['status'];
+  role: StoredUser['role'];
 };
 
 @Injectable()
@@ -53,8 +55,8 @@ export class MysqlIdentityRepository implements IdentityRepository {
       }
       await connection.execute(
         `INSERT INTO user_account
-         (id, username, password_hash, display_name)
-         VALUES (?, ?, ?, ?)`,
+         (id, username, password_hash, display_name, role)
+         VALUES (?, ?, ?, ?, 'ADMIN')`,
         [userId, input.username, input.passwordHash, input.displayName],
       );
       await connection.commit();
@@ -70,7 +72,7 @@ export class MysqlIdentityRepository implements IdentityRepository {
   async findUserByUsername(username: string) {
     const db = await this.database.connection();
     const [rows] = await db.query<UserRow[]>(
-      `SELECT id, username, password_hash, display_name, status
+      `SELECT id, username, password_hash, display_name, status, role
        FROM user_account WHERE username = ? LIMIT 1`,
       [username],
     );
@@ -99,7 +101,7 @@ export class MysqlIdentityRepository implements IdentityRepository {
     const db = await this.database.connection();
     const [rows] = await db.query<SessionRow[]>(
       `SELECT u.id AS user_id, u.username, u.display_name,
-              u.status AS user_status
+              u.status AS user_status, u.role
        FROM auth_session s
        JOIN user_account u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.revoked_at IS NULL
@@ -116,6 +118,7 @@ export class MysqlIdentityRepository implements IdentityRepository {
         username: row.username,
         displayName: row.display_name,
         status: row.user_status,
+        role: row.role,
       },
     };
   }
@@ -136,6 +139,7 @@ export class MysqlIdentityRepository implements IdentityRepository {
       passwordHash: row.password_hash,
       displayName: row.display_name,
       status: row.status,
+      role: row.role,
     };
   }
 }

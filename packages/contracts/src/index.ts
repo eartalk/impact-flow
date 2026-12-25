@@ -586,6 +586,7 @@ export interface AuthUser {
   username: string;
   displayName: string;
   status: 'ACTIVE' | 'DISABLED';
+  role: 'ADMIN' | 'MEMBER';
 }
 
 export interface AuthSession {

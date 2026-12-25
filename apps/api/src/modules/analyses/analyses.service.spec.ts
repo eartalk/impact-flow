@@ -231,7 +231,7 @@ describe('AnalysesService', () => {
       updateRegressionFeedback: jest.fn().mockResolvedValue(undefined),
     };
     const service = createService({ analyses });
-    const user = { id: 'user-1', username: 'tester', displayName: '测试同学', status: 'ACTIVE' as const };
+    const user = { id: 'user-1', username: 'tester', displayName: '测试同学', status: 'ACTIVE' as const, role: 'ADMIN' as const };
 
     const confirmed = await service.updateRegressionFeedback(
       source.id, 'target:order-submit', { decision: 'CONFIRMED' }, user,

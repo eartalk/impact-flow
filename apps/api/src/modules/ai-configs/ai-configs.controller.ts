@@ -2,7 +2,9 @@ import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/commo
 import { AiConfigsService } from './ai-configs.service';
 import { CreateAiConfigDto } from './dto/create-ai-config.dto';
 import { UpdateAiConfigDto } from './dto/update-ai-config.dto';
+import { AdminOnly } from '../auth/auth.decorators';
 
+@AdminOnly()
 @Controller('ai-configs')
 export class AiConfigsController {
   constructor(private readonly configs: AiConfigsService) {}

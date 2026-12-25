@@ -137,6 +137,8 @@ const {
   notifyError,
 });
 
+const isAdmin = computed(() => currentSession.value?.user.role === "ADMIN");
+
 function startBackgroundTasks() {
   if (!projectRefreshTimer) {
     projectRefreshTimer = setInterval(async () => {
@@ -1127,6 +1129,7 @@ onBeforeUnmount(() => {
     authSubmitting,
     bootstrapRequired,
     currentSession,
+    isAdmin,
     form,
     aiForm,
     pendingNotificationForm,

@@ -33,6 +33,7 @@ const {
   rerunAnalysis,
   updateRegressionFeedback,
   refreshAnalysisStatus,
+  isAdmin,
 } = useAppContext();
 </script>
 
@@ -200,7 +201,7 @@ const {
     <div v-else class="release-empty">
       <strong>还没有接入服务</strong>
       <p>先接入代码仓库，系统才能巡检生产分支并生成回归计划。</p>
-      <button class="detect-action" type="button" @click="openCreateProject">接入服务</button>
+      <button v-if="isAdmin" class="detect-action" type="button" @click="openCreateProject">接入服务</button>
     </div>
   </section>
 </template>

@@ -2,7 +2,7 @@
 import { Connection, Delete, Edit, Plus } from "@element-plus/icons-vue";
 import { useAppContext } from "../app-context";
 
-const { projects, testingConnectionId, connectionResults, shortCommit, openCreateProject, openEditProject, removeProject, testProjectConnection } = useAppContext();
+const { projects, testingConnectionId, connectionResults, shortCommit, openCreateProject, openEditProject, removeProject, testProjectConnection, isAdmin } = useAppContext();
 </script>
 
 <template>
@@ -11,7 +11,7 @@ const { projects, testingConnectionId, connectionResults, shortCommit, openCreat
             <h1>服务管理</h1>
             <span>维护 Codeup 仓库与生产分支</span>
           </div>
-          <button class="add-project" @click="openCreateProject">
+          <button v-if="isAdmin" class="add-project" @click="openCreateProject">
             <el-icon><Plus /></el-icon>
             添加服务
           </button>
@@ -79,10 +79,11 @@ const { projects, testingConnectionId, connectionResults, shortCommit, openCreat
                     }}</span>
                   </button>
                 </el-tooltip>
-                <button title="编辑服务" @click="openEditProject(project)">
+                <button v-if="isAdmin" title="编辑服务" @click="openEditProject(project)">
                   <el-icon><Edit /></el-icon><span>编辑</span>
                 </button>
                 <button
+                  v-if="isAdmin"
                   class="danger"
                   title="删除服务"
                   @click="removeProject(project)"
@@ -97,7 +98,7 @@ const { projects, testingConnectionId, connectionResults, shortCommit, openCreat
             <span>EMPTY SERVICE CATALOG</span>
             <h2>还没有接入服务</h2>
             <p>添加 Codeup 仓库后，就可以在发布分析页分析生产版本。</p>
-            <button class="primary-action" @click="openCreateProject">
+            <button v-if="isAdmin" class="primary-action" @click="openCreateProject">
               添加服务
             </button>
           </div>

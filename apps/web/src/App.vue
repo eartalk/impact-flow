@@ -24,6 +24,7 @@ const {
   authSubmitting,
   bootstrapRequired,
   currentSession,
+  isAdmin,
   loading,
   loginForm,
   bootstrapForm,
@@ -140,6 +141,7 @@ watch(activeView, (view) => {
           <span>日志管理</span>
         </button>
         <button
+          v-if="isAdmin"
           class="rail-button"
           :class="{ active: activeView === 'base-config' }"
           @click="openBaseConfigView"

@@ -78,6 +78,7 @@ mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/024_add_regr
 mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/025_add_regression_feedback.sql
 mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/026_remove_obsolete_automation_and_release.sql
 mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/027_remove_workspace_feature.sql
+mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/028_add_user_role.sql
 ```
 
 也可以使用读取项目 `.env` 且不会在命令行暴露密码的迁移命令：
@@ -89,11 +90,14 @@ pnpm --filter @impact-flow/api migrate 024_add_regression_intelligence.sql
 pnpm --filter @impact-flow/api migrate 025_add_regression_feedback.sql
 pnpm --filter @impact-flow/api migrate 026_remove_obsolete_automation_and_release.sql
 pnpm --filter @impact-flow/api migrate 027_remove_workspace_feature.sql
+pnpm --filter @impact-flow/api migrate 028_add_user_role.sql
 ```
 
 迁移 027 移除多工作空间能力：删除 `workspace`、`workspace_member`、`workspace_automation_policy` 表以及各业务表的 `workspace_id` 列；自动化策略与待检测通知配置收敛为全局配置。执行该迁移前请先备份数据库。
 
 首次打开页面会进入系统初始化，创建首位管理员账号；初始化完成后，登录页仅支持已有账号登录。登录会话保存在 HttpOnly Cookie 中。项目、AI 配置、通知配置、自动化策略与日志均为全局数据，不再按工作空间隔离。
+
+全局角色（`user_account.role`）分为 `ADMIN` 和 `MEMBER`：`ADMIN` 可以维护 AI 配置、通知配置、自动化策略、项目增删改并查看审计日志；`MEMBER` 可以查看分析、触发巡检/分析与提交回归反馈。迁移 028 会把 `admin` 设为 `ADMIN`，其他现有账号默认为 `MEMBER`。
 
 公开部署时应在反向代理或网关层对 `POST /api/auth/login` 配置请求频率限制；当前应用层负责输入校验、密码哈希和同源校验，不内置验证码服务。
 

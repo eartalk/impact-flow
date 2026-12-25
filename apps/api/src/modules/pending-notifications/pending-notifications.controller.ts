@@ -2,7 +2,9 @@ import { Body, Controller, Get, Patch, Post, Query } from '@nestjs/common';
 import { PendingNotificationsService } from './pending-notifications.service';
 import { UpdatePendingNotificationDto } from './dto/update-pending-notification.dto';
 import { ListNotificationDeliveryLogsDto } from './dto/list-notification-delivery-logs.dto';
+import { AdminOnly } from '../auth/auth.decorators';
 
+@AdminOnly()
 @Controller('pending-notification-config')
 export class PendingNotificationsController {
   constructor(private readonly notifications: PendingNotificationsService) {}

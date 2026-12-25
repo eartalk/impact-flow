@@ -3,6 +3,7 @@ import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { ListInspectionLogsDto } from './dto/list-inspection-logs.dto';
 import { ProjectsService } from './projects.service';
+import { AdminOnly } from '../auth/auth.decorators';
 
 @Controller('projects')
 export class ProjectsController {
@@ -19,16 +20,19 @@ export class ProjectsController {
   }
 
   @Post()
+  @AdminOnly()
   create(@Body() input: CreateProjectDto) {
     return this.projects.create(input);
   }
 
   @Patch(':id')
+  @AdminOnly()
   update(@Param('id') id: string, @Body() input: UpdateProjectDto) {
     return this.projects.update(id, input);
   }
 
   @Delete(':id')
+  @AdminOnly()
   remove(
     @Param('id') id: string,
     @Query('force') force: string | undefined,

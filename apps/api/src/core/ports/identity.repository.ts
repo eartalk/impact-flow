@@ -8,6 +8,7 @@ export interface StoredUser {
   passwordHash: string;
   displayName: string;
   status: 'ACTIVE' | 'DISABLED';
+  role: 'ADMIN' | 'MEMBER';
 }
 
 export interface IdentityRepository {
