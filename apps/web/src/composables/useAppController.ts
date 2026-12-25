@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type {
   AnalysisTask,
+  AnalysisTriageResult,
   AnalysisExecutionLog,
   AutomationConfig,
   AiProviderConfig,
@@ -39,6 +40,7 @@ const activeView = ref<ActiveView>("analysis");
 const editingProjectId = ref<string | null>(null);
 const savingProject = ref(false);
 const detectingProjectId = ref<string | null>(null);
+const skippingProjectId = ref<string | null>(null);
 const rerunningProjectId = ref<string | null>(null);
 const testingConnectionId = ref<string | null>(null);
 const connectionResults = ref<Record<string, RepositoryConnectionTest>>({});
@@ -907,9 +909,87 @@ async function inspectAllProjects() {
   }
 }
 
+function triageMessage(project: Project, triage: AnalysisTriageResult) {
+  const moduleNames = triage.affectedModules.map((item) => item.name).join("、");
+  return [
+    triage.summary,
+    moduleNames ? `可能涉及业务模块：${moduleNames}` : null,
+    `业务相关 ${triage.counts.businessRelevant} / 待确认 ${triage.counts.needsReview} / 技术验证 ${triage.counts.technicalValidation} / 忽略 ${triage.counts.ignored}`,
+  ].filter(Boolean).join(" ");
+}
+
+async function promptSkipCount(project: Project) {
+  let count: number;
+  try {
+    const result = await ElMessageBox.prompt(
+      "输入要连续跳过的版本次数（1-20）。当前待检测版本计为第 1 次；期间该项目的新版本将自动跳过，不再分析。",
+      `跳过分析 · ${project.name}`,
+      {
+        confirmButtonText: "确认跳过",
+        cancelButtonText: "取消",
+        inputValue: "1",
+        inputPattern: /^(?:[1-9]|1\d|20)$/,
+        inputErrorMessage: "请输入 1-20 的整数",
+      },
+    );
+    count = Number(result.value);
+  } catch {
+    return;
+  }
+  try {
+    const result = await api.skipProjectVersion(project.id, count);
+    ElMessage.success(
+      result.skipRemaining > 0
+        ? `已跳过当前版本，后续 ${result.skipRemaining} 个新版本将自动跳过`
+        : "已跳过当前版本",
+    );
+    await loadData();
+  } catch (error) {
+    notifyError(error, "跳过版本失败");
+  }
+}
+
+async function skipDetection(project: Project) {
+  if (skippingProjectId.value) return;
+  skippingProjectId.value = project.id;
+  try {
+    await promptSkipCount(project);
+  } finally {
+    skippingProjectId.value = null;
+  }
+}
+
 async function startDetection(project: Project) {
   detectingProjectId.value = project.id;
   try {
+    const triage = await api.triageProject(project.id);
+    if (triage.decision === "NO_CHANGES" || triage.decision === "SKIPPED") {
+      ElMessage.info(triage.summary);
+      await loadData();
+      return;
+    }
+    let shouldAnalyze = false;
+    try {
+      await ElMessageBox.confirm(
+        triageMessage(project, triage),
+        `回归预检 · ${project.name}`,
+        {
+          confirmButtonText: triage.decision === "REQUIRED" ? "开始分析" : "仍然分析",
+          cancelButtonText: "跳过",
+          distinguishCancelAndClose: true,
+          type: triage.decision === "REQUIRED" ? "warning" : "info",
+        },
+      );
+      shouldAnalyze = true;
+    } catch (action) {
+      if (action === "cancel") {
+        await promptSkipCount(project);
+        return;
+      }
+      if (action === "close") return;
+      throw action;
+    }
+    if (!shouldAnalyze) return;
     const task = await api.createAnalysis(project.id);
     analysisDetails.value = {
       ...analysisDetails.value,
@@ -1084,6 +1164,7 @@ onBeforeUnmount(() => {
     editingProjectId,
     savingProject,
     detectingProjectId,
+    skippingProjectId,
     rerunningProjectId,
     testingConnectionId,
     connectionResults,
@@ -1203,6 +1284,7 @@ onBeforeUnmount(() => {
     showInspectionError,
     inspectAllProjects,
     startDetection,
+    skipDetection,
     rerunAnalysis,
     updateRegressionFeedback,
     testProjectConnection,

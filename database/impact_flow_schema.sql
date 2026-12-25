@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS project (
   previous_detected_commit VARCHAR(64) NULL COMMENT '上一次巡检发现的提交SHA',
   pending_commit_count INT NOT NULL DEFAULT 0 COMMENT '当前待检测合并数量（字段名为历史兼容保留）',
   pending_commits JSON NULL COMMENT '当前待检测合并摘要列表（JSON，字段名为历史兼容保留）',
+  skip_remaining INT NOT NULL DEFAULT 0 COMMENT '连续跳过剩余的新版本数量；0 表示不跳过',
   last_checked_at DATETIME(3) NULL COMMENT '最近一次巡检时间',
   check_status VARCHAR(20) NOT NULL DEFAULT 'IDLE' COMMENT '巡检状态：IDLE/CHECKING/SUCCESS/FAILED',
   check_error VARCHAR(2000) NULL COMMENT '最近一次巡检失败信息',

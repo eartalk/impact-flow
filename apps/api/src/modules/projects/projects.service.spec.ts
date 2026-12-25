@@ -82,6 +82,10 @@ class FakeProjectRepository implements ProjectRepository {
     const project = await this.readById(id);
     if (project) project.lastAnalyzedCommit = commit;
   }
+  async setSkipRemaining(id: string, count: number) {
+    const project = await this.readById(id);
+    if (project) project.skipRemaining = count;
+  }
   async markInspectionRunning(id: string) {
     const project = await this.readById(id);
     if (project) project.checkStatus = 'RUNNING';
@@ -375,5 +379,62 @@ describe('ProjectsService', () => {
     const logs = await service.listInspectionLogs({});
 
     expect(logs.total).toBe(1);
+  });
+
+  it('triages documentation-only changes as not requiring business regression', async () => {
+    const repository = new FakeProjectRepository();
+    const git: GitGateway = {
+      testConnection: jest.fn(),
+      detectVersion: jest.fn(),
+      listCommits: jest.fn(),
+      analyzeRange: jest.fn().mockResolvedValue({
+        commits: [],
+        files: [{ path: 'docs/README.md', oldPath: null, changeType: 'M', additions: 3, deletions: 1 }],
+        changeEvidence: [],
+        additions: 3,
+        deletions: 1,
+      }),
+    };
+    const service = new ProjectsService(repository, git, notificationService());
+    const project = await service.create({
+      name: '工地服务',
+      code: 'worksite-service',
+      repositoryUrl: 'git@example.com:delivery/worksite.git',
+      productionBranch: 'production',
+    });
+    project.lastAnalyzedCommit = 'aaaa1111';
+    project.detectedCommit = 'bbbb2222';
+    project.previousDetectedCommit = 'aaaa1111';
+    project.pendingCommitCount = 1;
+
+    const result = await service.triage(project.id);
+
+    expect(result.decision).toBe('NOT_REQUIRED');
+    expect(result.needsRegression).toBe(false);
+    expect(result.counts.ignored).toBe(1);
+  });
+
+  it('stores the selected consecutive skip count and advances the baseline', async () => {
+    const repository = new FakeProjectRepository();
+    const service = new ProjectsService(
+      repository,
+      { testConnection: jest.fn(), detectVersion: jest.fn(), listCommits: jest.fn(), analyzeRange: jest.fn() },
+      notificationService(),
+    );
+    const project = await service.create({
+      name: '工地服务',
+      code: 'worksite-service',
+      repositoryUrl: 'git@example.com:delivery/worksite.git',
+      productionBranch: 'production',
+    });
+    project.detectedCommit = 'bbbb2222';
+    project.pendingCommitCount = 1;
+    project.skipRemaining = 0;
+
+    const skipped = await service.skipCurrentChange(project.id, 3);
+
+    expect(skipped).toEqual({ skipped: true, targetCommit: 'bbbb2222', skipRemaining: 2 });
+    expect(project.lastAnalyzedCommit).toBe('bbbb2222');
+    expect(project.skipRemaining).toBe(2);
   });
 });

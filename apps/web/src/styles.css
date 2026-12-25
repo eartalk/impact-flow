@@ -1460,6 +1460,30 @@ input:focus-visible {
   background: #fafbfc;
 }
 
+.skip-analysis-action {
+  height: 32px;
+  padding: 0 8px;
+  flex-shrink: 0;
+  color: #66717d;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.skip-analysis-action:hover:not(:disabled) {
+  color: #8a5a00;
+  border-color: #e3c08c;
+  background: #fff9ef;
+}
+
+.skip-analysis-action:disabled {
+  cursor: not-allowed;
+  color: #b0b5bc;
+  background: #fafbfc;
+}
+
 .row-analysis {
   min-width: 960px;
   padding: 14px 18px 18px 50px;

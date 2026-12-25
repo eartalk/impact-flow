@@ -9,6 +9,7 @@ const {
   projects,
   checkingAll,
   detectingProjectId,
+  skippingProjectId,
   rerunningProjectId,
   detailLoadingProjectId,
   analysisPollingError,
@@ -30,6 +31,7 @@ const {
   openInspectionLogs,
   openCreateProject,
   startDetection,
+  skipDetection,
   rerunAnalysis,
   updateRegressionFeedback,
   refreshAnalysisStatus,
@@ -123,6 +125,9 @@ const {
               </span>
             </el-tooltip>
             <small v-if="project.lastCheckedAt" class="checked-at">{{ formatCheckedAt(project.lastCheckedAt) }}</small>
+            <small v-if="project.skipRemaining" class="checked-at">
+              连续跳过剩余 {{ project.skipRemaining }} 次
+            </small>
           </div>
           <AnalysisTaskProgress v-if="analysisFor(project.id)" :task="analysisFor(project.id)!" compact />
           <span v-else class="analysis-status-empty">尚未分析</span>
@@ -133,6 +138,12 @@ const {
               :disabled="detectingProjectId === project.id || analysisIsActive(project.id) || pushState(project) !== 'yes'"
               @click="startDetection(project)"
             >{{ detectingProjectId === project.id || analysisIsActive(project.id) ? '分析中…' : '回归分析' }}</button>
+            <button
+              class="skip-analysis-action"
+              type="button"
+              :disabled="skippingProjectId === project.id || detectingProjectId === project.id || analysisIsActive(project.id) || pushState(project) !== 'yes'"
+              @click="skipDetection(project)"
+            >{{ skippingProjectId === project.id ? '跳过中…' : '跳过' }}</button>
             <button
               v-if="analysisFor(project.id)?.status === 'FAILED'"
               class="rerun-analysis-action table-rerun"

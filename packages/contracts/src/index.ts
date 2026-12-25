@@ -464,7 +464,30 @@ export interface Project {
   lastCheckedAt: string | null;
   checkStatus: 'IDLE' | 'RUNNING' | 'SUCCESS' | 'FAILED';
   checkError: string | null;
+  /** 连续跳过剩余次数的配额；0 表示不跳过，下次恢复人工确认。 */
+  skipRemaining?: number;
   createdAt: string;
+}
+
+export type TriageDecision = 'REQUIRED' | 'REVIEW' | 'NOT_REQUIRED' | 'NO_CHANGES' | 'SKIPPED';
+
+export interface AnalysisTriageResult {
+  projectId: string;
+  decision: TriageDecision;
+  needsRegression: boolean;
+  summary: string;
+  reasons: string[];
+  baseCommit: string | null;
+  targetCommit: string | null;
+  changedFileCount: number;
+  counts: {
+    businessRelevant: number;
+    technicalValidation: number;
+    ignored: number;
+    needsReview: number;
+  };
+  affectedModules: BusinessModuleReference[];
+  skipRemaining: number;
 }
 
 /** 删除服务前展示给用户的关联数据统计。 */

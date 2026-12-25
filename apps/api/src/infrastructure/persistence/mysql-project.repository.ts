@@ -30,6 +30,7 @@ type ProjectRow = RowDataPacket & {
   last_checked_at: string | null;
   check_status: Project['checkStatus'];
   check_error: string | null;
+  skip_remaining: number;
   created_at: string;
 };
 
@@ -225,6 +226,14 @@ export class MysqlProjectRepository implements ProjectRepository {
     );
   }
 
+  async setSkipRemaining(id: string, count: number): Promise<void> {
+    const db = await this.database.connection();
+    await db.execute(
+      'UPDATE project SET skip_remaining = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?',
+      [Math.max(0, Math.trunc(count)), id],
+    );
+  }
+
   async completeInspection(
     id: string,
     input: {
@@ -405,6 +414,7 @@ export class MysqlProjectRepository implements ProjectRepository {
         : null,
       checkStatus: row.check_status,
       checkError: row.check_error,
+      skipRemaining: Number(row.skip_remaining ?? 0),
       createdAt: mysqlDateTimeToIso(row.created_at),
     };
   }

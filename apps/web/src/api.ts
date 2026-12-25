@@ -27,6 +27,7 @@ import type {
   LoginInput,
   UpdateRegressionFeedbackInput,
   QualityReport,
+  AnalysisTriageResult,
 } from '@impact-flow/contracts';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -119,6 +120,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ projectId }),
     }),
+  triageProject: (projectId: string) =>
+    request<AnalysisTriageResult>(`/api/projects/${projectId}/triage`, {
+      method: 'POST',
+    }),
+  skipProjectVersion: (projectId: string, count: number) =>
+    request<{ skipped: boolean; targetCommit: string; skipRemaining: number }>(
+      `/api/projects/${projectId}/skip`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ count }),
+      },
+    ),
   rerunAnalysis: (id: string) =>
     request<AnalysisTask>(`/api/analyses/${id}/rerun`, {
       method: 'POST',

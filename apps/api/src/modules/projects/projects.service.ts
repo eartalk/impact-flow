@@ -11,17 +11,21 @@ import type { UpdateProjectInput } from '@impact-flow/contracts';
 import type { Project } from '@impact-flow/contracts';
 import type { InspectionTrigger } from '@impact-flow/contracts';
 import type { InspectionLogQuery } from '@impact-flow/contracts';
+import type { AnalysisTriageResult } from '@impact-flow/contracts';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
 } from '../../core/ports/project.repository';
 import { GIT_GATEWAY, type GitGateway } from '../../core/ports/git.gateway';
 import { PendingNotificationsService } from '../pending-notifications/pending-notifications.service';
+import { ChangeRelevancePolicy } from '../../core/services/change-relevance.policy';
+import { matchBusinessModulesByPaths } from '../../core/services/business-catalog';
 
 @Injectable()
 export class ProjectsService {
   private readonly logger = new Logger(ProjectsService.name);
   private readonly inspections = new Map<string, Promise<Project>>();
+  private readonly relevancePolicy = new ChangeRelevancePolicy();
 
   constructor(
     @Inject(PROJECT_REPOSITORY)
@@ -177,6 +181,116 @@ export class ProjectsService {
     return Promise.all(
       projects.map((project) => this.inspectVersion(project.id, triggerType)),
     );
+  }
+
+  /**
+   * 在创建真正的分析任务、调用 AI 之前做一次确定性预检。
+   * 只读取 Git diff 和文件分类，不调用 AI。
+   */
+  async triage(id: string): Promise<AnalysisTriageResult> {
+    const project = await this.projects.findById(id);
+    if (!project) throw new NotFoundException('项目不存在');
+    const targetCommit = project.detectedCommit;
+    const baseCommit =
+      project.lastAnalyzedCommit ?? project.previousDetectedCommit;
+    const counts = { businessRelevant: 0, technicalValidation: 0, ignored: 0, needsReview: 0 };
+    const empty = (decision: AnalysisTriageResult['decision'], summary: string): AnalysisTriageResult => ({
+      projectId: id,
+      decision,
+      needsRegression: false,
+      summary,
+      reasons: [],
+      baseCommit: baseCommit ?? null,
+      targetCommit: targetCommit ?? null,
+      changedFileCount: 0,
+      counts,
+      affectedModules: [],
+      skipRemaining: project.skipRemaining ?? 0,
+    });
+
+    if ((project.skipRemaining ?? 0) > 0) {
+      const skipped = await this.skipCurrentChange(id);
+      return {
+        ...empty('SKIPPED', `本次版本已按连续跳过设置自动跳过，剩余跳过 ${skipped.skipRemaining} 次。`),
+        skipRemaining: skipped.skipRemaining,
+      };
+    }
+    if (!targetCommit || !baseCommit) {
+      return empty('NO_CHANGES', '请先完成生产分支巡检，当前没有可预检的版本范围。');
+    }
+    if (targetCommit === baseCommit) {
+      return empty('NO_CHANGES', '当前版本与上次已处理版本相同，没有新的待检测变更。');
+    }
+
+    const range = await this.git.analyzeRange({
+      projectId: project.id,
+      repositoryUrl: project.repositoryUrl,
+      productionBranch: project.productionBranch,
+      baseCommit,
+      targetCommit,
+    });
+    const relevance = this.relevancePolicy.evaluate(range.files);
+    const summary = relevance.summary;
+    const decision: AnalysisTriageResult['decision'] =
+      summary.businessRelevant > 0
+        ? 'REQUIRED'
+        : summary.needsReview > 0 || summary.technicalValidation > 0
+          ? 'REVIEW'
+          : 'NOT_REQUIRED';
+    const affectedModules = matchBusinessModulesByPaths(
+      range.files.map((file) => file.path),
+    );
+    const reasons = [...new Set(
+      summary.decisions
+        .filter((item) => item.classification !== 'IGNORED')
+        .map((item) => item.reason),
+    )].slice(0, 5);
+
+    return {
+      projectId: id,
+      decision,
+      needsRegression: summary.businessRelevant > 0,
+      summary:
+        decision === 'REQUIRED'
+          ? `检测到 ${summary.businessRelevant} 个运行时业务文件变更，建议执行回归分析。`
+          : decision === 'REVIEW'
+            ? `检测到技术/待确认变更（业务相关 ${summary.businessRelevant}，待确认 ${summary.needsReview}，技术验证 ${summary.technicalValidation}），建议人工确认后决定是否分析。`
+            : '本次变更只包含文档或非运行时文件，对业务没有影响，可以跳过分析。',
+      reasons,
+      baseCommit,
+      targetCommit,
+      changedFileCount: range.files.length,
+      counts: {
+        businessRelevant: summary.businessRelevant,
+        technicalValidation: summary.technicalValidation,
+        ignored: summary.ignored,
+        needsReview: summary.needsReview,
+      },
+      affectedModules,
+      skipRemaining: 0,
+    };
+  }
+
+  async skipCurrentChange(id: string, count?: number) {
+    const project = await this.projects.findById(id);
+    if (!project) throw new NotFoundException('项目不存在');
+    const targetCommit = project.detectedCommit;
+    if (!targetCommit) {
+      throw new BadRequestException('当前没有可跳过的版本');
+    }
+    let remaining: number;
+    if (count === undefined) {
+      remaining = Math.max(0, (project.skipRemaining ?? 0) - 1);
+    } else {
+      const total = Number(count);
+      if (!Number.isInteger(total) || total < 1 || total > 20) {
+        throw new BadRequestException('跳过次数必须是 1-20 的整数');
+      }
+      remaining = total - 1;
+    }
+    await this.projects.updateLastAnalyzedCommit(id, targetCommit);
+    await this.projects.setSkipRemaining(id, remaining);
+    return { skipped: true, targetCommit, skipRemaining: remaining };
   }
 
   private async runInspection(

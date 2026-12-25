@@ -51,6 +51,18 @@ export class ProjectsController {
     return this.projects.detectVersion(id);
   }
 
+  /** 确定性预检：只读 diff + 文件分类，不调用 AI。 */
+  @Post(':id/triage')
+  triage(@Param('id') id: string) {
+    return this.projects.triage(id);
+  }
+
+  /** 跳过当前待检测版本；count 表示本次 + 后续连续跳过的总次数。 */
+  @Post(':id/skip')
+  skip(@Param('id') id: string, @Body() input: { count?: number }) {
+    return this.projects.skipCurrentChange(id, input?.count);
+  }
+
   @Post(':id/test-connection')
   testConnection(@Param('id') id: string) {
     return this.projects.testConnection(id);

@@ -20,6 +20,7 @@ export interface ProjectRepository {
   getDeletionImpact(id: string): Promise<Omit<ProjectDeletionImpact, 'projectName'>>;
   forceRemove(id: string): Promise<void>;
   updateLastAnalyzedCommit(id: string, commit: string): Promise<void>;
+  setSkipRemaining(id: string, count: number): Promise<void>;
   markInspectionRunning(id: string): Promise<void>;
   completeInspection(
     id: string,

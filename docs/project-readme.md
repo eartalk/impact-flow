@@ -173,6 +173,20 @@ pnpm test
 pnpm build
 ```
 
+## 回归预检与跳过
+
+点击「回归分析」时，前端先调用 `POST /api/projects/:id/triage`。后端只读取 Git Diff 并按
+`ChangeRelevancePolicy` 分类文件，不调用 AI；返回 `required / review / not_required`、业务/技术/忽略文件数量
+以及可能受影响的业务模块。
+
+- `required`：存在运行时业务文件变更，建议回归分析；
+- `review`：只涉及技术验证或需要人工确认的文件，由用户决定是否分析；
+- `not_required`：只涉及文档或不影响运行的文件，建议跳过；
+- 弹窗中始终可以选「仍然分析」或「跳过」，因此用户保留最终决定权。
+- 跳过时可选择连续跳过 N 次（1-20）；当前版本消耗第 1 次，`project.skip_remaining` 保存剩余次数，
+  后续新版本在预检/自动巡检中自动跳过，配额用完后再恢复人工确认。相关接口：
+  `POST /api/projects/:id/skip`，请求体 `{ "count": 3 }`。
+
 ## 下一阶段
 
 1. 增加巡检失败通知与通知投递日志。

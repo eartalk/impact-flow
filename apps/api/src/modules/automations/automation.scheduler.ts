@@ -84,8 +84,26 @@ export class AutomationScheduler
           );
         }
       }
+      const quotaSkipped = new Set<string>();
+      for (const { project } of inspected) {
+        if (
+          project.checkStatus === 'SUCCESS' &&
+          project.pendingCommitCount > 0 &&
+          (project.skipRemaining ?? 0) > 0
+        ) {
+          try {
+            await this.projects.skipCurrentChange(project.id);
+            quotaSkipped.add(project.id);
+          } catch (error) {
+            this.logger.warn(
+              `连续跳过失败（${project.code}）：${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+        }
+      }
       const analysisResults = await Promise.allSettled(
         inspected.map(async ({ project }) => {
+          if (quotaSkipped.has(project.id)) return;
           if (
             project.checkStatus !== 'SUCCESS' ||
             project.pendingCommitCount < 1 ||
@@ -104,7 +122,7 @@ export class AutomationScheduler
       ).length;
       const skipped = projects.length - inspected.length - inspectionFailures;
       this.logger.log(
-        `生产版本巡检完成：${inspected.length} 个已执行，${skipped} 个已关闭，${failed.length + inspectionFailures} 个失败，${automationFailures} 个自动分析触发失败`,
+        `生产版本巡检完成：${inspected.length} 个已执行，${skipped} 个已关闭，${failed.length + inspectionFailures} 个失败，${automationFailures} 个自动分析触发失败，${quotaSkipped.size} 个按连续跳过设置跳过`,
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
