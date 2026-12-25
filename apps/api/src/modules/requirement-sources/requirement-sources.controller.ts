@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Post, Query, Res } from '@nestjs/common';
 import { AdminOnly, Public } from '../auth/auth.decorators';
 import { RequirementSourcesService } from './requirement-sources.service';
 
@@ -30,6 +30,13 @@ export class RequirementSourcesController {
   callTool(@Body() input: { name?: string; arguments?: Record<string, unknown> }) {
     if (!input?.name) return { error: '缺少工具名称' };
     return this.sources.callDingTalkQueryTool(input.name, input.arguments ?? {});
+  }
+
+  @AdminOnly()
+  @Post('dingtalk/sync')
+  sync(@Body() input: { nodeId?: string }) {
+    if (!input?.nodeId) throw new BadRequestException('缺少钉钉文件夹 nodeId 或链接');
+    return this.sources.syncDingTalkFolder(input.nodeId);
   }
 
   /** 钉钉 OAuth 回调地址，不能要求浏览器 Cookie。 */

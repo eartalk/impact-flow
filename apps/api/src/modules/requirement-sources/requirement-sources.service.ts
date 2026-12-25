@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import { auth } from '@modelcontextprotocol/sdk/client/auth.js';
@@ -163,6 +163,72 @@ export class RequirementSourcesService {
     }
   }
 
+  /** 递归读取指定钉钉文件夹（含子文件夹）下的在线文档，写入需求文档库。 */
+  async syncDingTalkFolder(input: string) {
+    const nodeId = input.match(/nodes\/([A-Za-z0-9]+)/)?.[1] ?? input;
+    if (!nodeId || nodeId.length < 10) throw new BadRequestException('缺少钉钉文件夹 nodeId');
+    const source = await this.getSource();
+    if (source.status !== 'CONNECTED') throw new BadRequestException('钉钉文档尚未授权');
+    const provider = this.createProvider(source, source.oauth_state ?? randomBytes(16).toString('hex'));
+    const transport = new StreamableHTTPClientTransport(new URL(source.oauth_url), { authProvider: provider });
+    const client = new Client({ name: 'impact-flow', version: '0.1.0' }, { capabilities: {} });
+    const queue = [nodeId];
+    const seen = new Set<string>();
+    const docs: Array<{ nodeId: string; name: string; docUrl?: string; workspaceId?: string }> = [];
+    let folderCount = 0;
+    let failed = 0;
+    try {
+      await client.connect(transport);
+      while (queue.length) {
+        const folderId = queue.shift()!;
+        if (seen.has(folderId)) continue;
+        seen.add(folderId);
+        folderCount += 1;
+        const listed = unwrapToolData(await client.callTool({ name: 'list_nodes', arguments: { folderId } }));
+        for (const node of listed.nodes ?? []) {
+          if (node.nodeType === 'folder') queue.push(node.nodeId);
+          else if (node.extension === 'adoc' || node.contentType === 'ALIDOC') {
+            docs.push({ nodeId: node.nodeId, name: node.name, docUrl: node.docUrl, workspaceId: node.workspaceId });
+          }
+        }
+      }
+      const db = await this.database.connection();
+      for (const doc of docs) {
+        try {
+          const data = unwrapToolData(await client.callTool({
+            name: 'get_document_content',
+            arguments: { nodeId: doc.nodeId },
+          }));
+          const content = String(data.markdown ?? '');
+          const title = String(data.title ?? doc.name);
+          const url = String(data.docUrl ?? doc.docUrl ?? '');
+          const hash = createHash('sha256').update(content).digest('hex');
+          await db.execute(
+            `INSERT INTO requirement_document
+               (id, source_id, external_id, title, url, content, content_hash, metadata)
+             VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               title = VALUES(title), url = VALUES(url), content = VALUES(content),
+               content_hash = VALUES(content_hash), metadata = VALUES(metadata),
+               synced_at = CURRENT_TIMESTAMP(3)`,
+            [source.id, doc.nodeId, title.slice(0, 500), url.slice(0, 1000), content, hash,
+              JSON.stringify({ workspaceId: doc.workspaceId ?? null, nodeId: doc.nodeId })],
+          );
+        } catch (error) {
+          failed += 1;
+          this.logger.warn(`需求文档读取失败 ${doc.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      await db.execute(
+        'UPDATE requirement_source SET last_synced_at = CURRENT_TIMESTAMP(3), last_error = NULL WHERE id = ?',
+        [source.id],
+      );
+      return { folders: folderCount, documents: docs.length, synced: docs.length - failed, failed };
+    } finally {
+      await client.close().catch(() => undefined);
+    }
+  }
+
   private async refreshTools() {
     const source = await this.getSource();
     const provider = this.createProvider(source, source.oauth_state ?? randomBytes(16).toString('hex'));
@@ -318,4 +384,13 @@ export class RequirementSourcesService {
     }
     return value ?? null;
   }
+}
+
+function unwrapToolData(result: any): any {
+  if (result?.structuredContent) return result.structuredContent;
+  const text = result?.content?.find((item: any) => item?.type === 'text')?.text;
+  if (typeof text === 'string') {
+    try { return JSON.parse(text); } catch { return { text }; }
+  }
+  return result ?? {};
 }
