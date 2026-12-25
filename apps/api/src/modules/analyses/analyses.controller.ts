@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Patch, Post, Query } from '@nestjs/common';
 import { AnalysesService } from './analyses.service';
+import { renderAnalysisReport } from '../../core/services/analysis-report.builder';
 import { CreateAnalysisDto } from './dto/create-analysis.dto';
 import { ListAnalysisLogsDto } from './dto/list-analysis-logs.dto';
 import { CurrentSession } from '../auth/auth.decorators';
@@ -23,6 +24,12 @@ export class AnalysesController {
   @Get(':id')
   get(@Param('id') id: string) {
     return this.analyses.get(id);
+  }
+
+  @Get(':id/report.md')
+  @Header('Content-Type', 'text/markdown; charset=utf-8')
+  async report(@Param('id') id: string) {
+    return renderAnalysisReport(await this.analyses.get(id));
   }
 
   @Post()

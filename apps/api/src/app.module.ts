@@ -8,6 +8,7 @@ import { AiConfigsModule } from './modules/ai-configs/ai-configs.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AutomationsModule } from './modules/automations/automations.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { CiModule } from './modules/ci/ci.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { AuditModule } from './modules/audit/audit.module';
     AnalysesModule,
     AutomationsModule,
     AuditModule,
+    CiModule,
   ],
   controllers: [HealthController],
 })

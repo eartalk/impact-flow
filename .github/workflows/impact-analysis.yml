@@ -1,0 +1,24 @@
+name: Impact Flow Analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: Impact Flow project ID
+        required: true
+        type: string
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Impact Flow analysis
+        env:
+          IMPACT_FLOW_URL: ${{ secrets.IMPACT_FLOW_URL }}
+          IMPACT_FLOW_PROJECT_ID: ${{ inputs.project_id }}
+          IMPACT_FLOW_CI_TOKEN: ${{ secrets.IMPACT_FLOW_CI_TOKEN }}
+        run: node scripts/ci-impact-check.mjs >> "$GITHUB_STEP_SUMMARY"
