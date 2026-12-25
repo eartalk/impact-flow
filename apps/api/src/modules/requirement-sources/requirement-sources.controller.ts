@@ -34,9 +34,8 @@ export class RequirementSourcesController {
 
   @AdminOnly()
   @Post('dingtalk/sync')
-  sync(@Body() input: { nodeId?: string }) {
-    if (!input?.nodeId) throw new BadRequestException('缺少钉钉文件夹 nodeId 或链接');
-    return this.sources.startDingTalkSync(input.nodeId);
+  sync(@Body() input?: { nodeId?: string }) {
+    return this.sources.startDingTalkSync(input?.nodeId);
   }
 
   /** 钉钉 OAuth 回调地址，不能要求浏览器 Cookie。 */

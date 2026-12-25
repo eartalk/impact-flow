@@ -43,6 +43,22 @@ const feedbackFor = (targetId: string) =>
       </div>
     </header>
     <p class="plan-summary">{{ plan?.summary ?? task.riskSummary }}</p>
+    <section
+      v-if="task.analysisContext?.requirements?.length"
+      class="requirement-reference"
+    >
+      <header><strong>本次匹配的需求依据</strong><span>来自钉钉需求文档</span></header>
+      <article
+        v-for="requirement in task.analysisContext.requirements"
+        :key="requirement.documentId"
+      >
+        <a v-if="requirement.url" :href="requirement.url" target="_blank" rel="noreferrer">
+          {{ requirement.title }}
+        </a>
+        <template v-else>{{ requirement.title }}</template>
+        <p>{{ requirement.excerpt }}</p>
+      </article>
+    </section>
     <div v-if="targets.length" class="target-list">
       <article v-for="target in targets" :key="target.id" class="target-card">
         <div class="target-priority">{{ target.priority }}</div>
@@ -217,6 +233,37 @@ const feedbackFor = (targetId: string) =>
   color: #667383;
   font-size: 10px;
   line-height: 1.6;
+}
+.requirement-reference {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: #f7fbff;
+  border: 1px solid #d8e8f7;
+}
+.requirement-reference header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.requirement-reference header span {
+  font: 400 10px/1.4 var(--font-ui);
+  color: #74879a;
+  letter-spacing: 0;
+}
+.requirement-reference article {
+  margin-top: 8px;
+}
+.requirement-reference a {
+  color: #2d6ba7;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.requirement-reference p {
+  margin: 3px 0 0;
+  color: #697a8c;
+  font-size: 10px;
+  line-height: 1.55;
 }
 .business-module-line {
   margin: 4px 0 0;

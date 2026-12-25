@@ -16,6 +16,7 @@ import { SecretCipher } from '../../infrastructure/security/secret-cipher';
 
 const DINGTALK_SOURCE_ID = 'dingtalk-docs';
 const DINGTALK_OAUTH_URL = 'https://mcp-gw.dingtalk.com/oauth/server/doc';
+const DEFAULT_DINGTALK_FOLDER_ID = 'a9E05BDRVQNEvOl1spOlY15DJ63zgkYA';
 
 interface SourceRow extends RowDataPacket {
   id: string;
@@ -54,7 +55,8 @@ export class RequirementSourcesService {
     const [rows] = await db.query<SourceRow[]>(
       `SELECT id, provider, name, oauth_url, status, tools_json, last_error,
               last_synced_at, sync_status, sync_total, sync_completed,
-              sync_message, sync_started_at, sync_finished_at, updated_at
+              sync_message, sync_started_at, sync_finished_at, updated_at,
+              (SELECT COUNT(*) FROM requirement_document d WHERE d.source_id = requirement_source.id) AS document_count
        FROM requirement_source ORDER BY created_at`,
     );
     return rows.map((row) => ({
@@ -67,6 +69,7 @@ export class RequirementSourcesService {
       tools: this.parseJson(row.tools_json),
       lastError: row.last_error,
       lastSyncedAt: row.last_synced_at,
+      documentCount: Number((row as unknown as { document_count?: number }).document_count ?? 0),
       syncStatus: row.sync_status,
       syncTotal: row.sync_total,
       syncCompleted: row.sync_completed,
@@ -176,8 +179,9 @@ export class RequirementSourcesService {
   }
 
   /** 后台启动同步并立即返回；前端/脚本轮询 listSources 中的 syncStatus 和同步进度。 */
-  async startDingTalkSync(input: string) {
-    const nodeId = input.match(/nodes\/([A-Za-z0-9]+)/)?.[1] ?? input;
+  async startDingTalkSync(input?: string) {
+    const nodeId = (input || DEFAULT_DINGTALK_FOLDER_ID).match(/nodes\/([A-Za-z0-9]+)/)?.[1]
+      ?? input ?? DEFAULT_DINGTALK_FOLDER_ID;
     if (!nodeId || nodeId.length < 10) throw new BadRequestException('缺少钉钉文件夹 nodeId');
     const source = await this.getSource();
     if (source.status !== 'CONNECTED') throw new BadRequestException('钉钉文档尚未授权');
@@ -202,6 +206,20 @@ export class RequirementSourcesService {
       ).catch(() => undefined);
     });
     return { started: true, status: 'RUNNING' };
+  }
+
+  async syncIfStale(maxAgeMs = 24 * 60 * 60 * 1000) {
+    const source = await this.ensureDingTalkSource();
+    if (source.status !== 'CONNECTED' || source.sync_status === 'RUNNING') {
+      return { started: false, reason: 'NOT_ELIGIBLE' };
+    }
+    const db = await this.database.connection();
+    const [rows] = await db.query<any[]>(
+      'SELECT last_synced_at IS NULL OR last_synced_at < DATE_SUB(NOW(3), INTERVAL ? SECOND) AS stale',
+      [Math.floor(maxAgeMs / 1000)],
+    );
+    if (!Number(rows[0]?.stale)) return { started: false, reason: 'FRESH' };
+    return this.startDingTalkSync();
   }
 
   /** 递归读取指定钉钉文件夹（含子文件夹）下的在线文档，写入需求文档库。 */

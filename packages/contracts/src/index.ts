@@ -111,6 +111,26 @@ export interface RequirementReference {
   excerpt: string;
 }
 
+export interface RequirementSourceStatus {
+  id: string;
+  provider: string;
+  name: string;
+  oauthUrl: string;
+  status: string;
+  connected: boolean;
+  tools: Array<{ name: string; description: string }> | null;
+  documentCount: number;
+  lastError: string | null;
+  lastSyncedAt: string | null;
+  syncStatus: string;
+  syncTotal: number;
+  syncCompleted: number;
+  syncMessage: string | null;
+  syncStartedAt: string | null;
+  syncFinishedAt: string | null;
+  updatedAt: string | null;
+}
+
 export type ChangeKind =
   | 'BEHAVIOR'
   | 'CONTRACT'

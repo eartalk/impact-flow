@@ -3,11 +3,13 @@ import {
   Logger,
   OnApplicationBootstrap,
   OnModuleDestroy,
+  Optional,
 } from '@nestjs/common';
 import { AnalysesService } from '../analyses/analyses.service';
 import { ProjectsService } from '../projects/projects.service';
 import { PendingNotificationsService } from '../pending-notifications/pending-notifications.service';
 import { AutomationPoliciesService } from './automation-policies.service';
+import { RequirementSourcesService } from '../requirement-sources/requirement-sources.service';
 
 @Injectable()
 export class AutomationScheduler
@@ -22,6 +24,8 @@ export class AutomationScheduler
     private readonly analyses: AnalysesService,
     private readonly policies: AutomationPoliciesService,
     private readonly notifications: PendingNotificationsService,
+    @Optional()
+    private readonly requirementSources?: RequirementSourcesService,
   ) {}
 
   onApplicationBootstrap() {
@@ -42,6 +46,15 @@ export class AutomationScheduler
   private async inspect() {
     try {
       await this.projects.cleanupInspectionLogs(30);
+      if (this.requirementSources) {
+        try {
+          await this.requirementSources.syncIfStale();
+        } catch (error) {
+          this.logger.warn(
+            `需求文档定时同步失败：${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
       const projects = await this.projects.list();
       const automation = await this.policies.getConfig();
       const inspectionResults = await Promise.allSettled(

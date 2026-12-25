@@ -34,7 +34,7 @@ type LogsTab = "CHANGE_ANALYSIS" | "NOTIFICATION";
 
 const LOGS_PAGE_SIZE = 10;
 
-type ActiveView = "analysis" | "services" | "base-config" | "logs" | "quality";
+type ActiveView = "analysis" | "services" | "base-config" | "logs" | "quality" | "requirements";
 
 const activeView = ref<ActiveView>("analysis");
 const editingProjectId = ref<string | null>(null);

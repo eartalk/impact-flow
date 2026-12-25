@@ -35,7 +35,7 @@ const {
   openBaseConfigView,
 } = app;
 
-const routeNames = new Set(["analysis", "services", "logs", "base-config", "quality"]);
+const routeNames = new Set(["analysis", "services", "logs", "base-config", "quality", "requirements"]);
 watch(
   () => route.name,
   (name) => {
@@ -158,6 +158,15 @@ watch(activeView, (view) => {
         >
           <el-icon><Setting /></el-icon>
           <span>基础配置</span>
+        </button>
+        <button
+          v-if="isAdmin"
+          class="rail-button"
+          :class="{ active: activeView === 'requirements' }"
+          @click="activeView = 'requirements'"
+        >
+          <el-icon><Document /></el-icon>
+          <span>需求文档</span>
         </button>
       </nav>
       <div class="rail-status" title="API 服务状态">

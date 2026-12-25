@@ -5,9 +5,10 @@ import { PendingNotificationsModule } from '../pending-notifications/pending-not
 import { AutomationScheduler } from './automation.scheduler';
 import { AutomationPoliciesService } from './automation-policies.service';
 import { AutomationsController } from './automations.controller';
+import { RequirementSourcesModule } from '../requirement-sources/requirement-sources.module';
 
 @Module({
-  imports: [ProjectsModule, AnalysesModule, PendingNotificationsModule],
+  imports: [ProjectsModule, AnalysesModule, PendingNotificationsModule, RequirementSourcesModule],
   controllers: [AutomationsController],
   providers: [AutomationPoliciesService, AutomationScheduler],
   exports: [AutomationPoliciesService],

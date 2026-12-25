@@ -28,6 +28,7 @@ import type {
   UpdateRegressionFeedbackInput,
   QualityReport,
   AnalysisTriageResult,
+  RequirementSourceStatus,
 } from '@impact-flow/contracts';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -200,5 +201,12 @@ export const api = {
   getQualityReport: (days?: number) =>
     request<QualityReport>(
       days ? `/api/quality-report?days=${encodeURIComponent(String(days))}` : '/api/quality-report',
+    ),
+  listRequirementSources: () =>
+    request<RequirementSourceStatus[]>('/api/requirement-sources'),
+  startDingTalkSync: (nodeId?: string) =>
+    request<{ started: boolean; status: string; syncTotal?: number; syncCompleted?: number }>(
+      '/api/requirement-sources/dingtalk/sync',
+      { method: 'POST', body: JSON.stringify(nodeId ? { nodeId } : {}) },
     ),
 };
