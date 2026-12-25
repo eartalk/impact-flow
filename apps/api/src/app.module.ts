@@ -9,6 +9,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AutomationsModule } from './modules/automations/automations.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { CiModule } from './modules/ci/ci.module';
+import { QualityModule } from './modules/quality/quality.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { CiModule } from './modules/ci/ci.module';
     AutomationsModule,
     AuditModule,
     CiModule,
+    QualityModule,
   ],
   controllers: [HealthController],
 })

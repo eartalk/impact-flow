@@ -26,6 +26,7 @@ import type {
   BootstrapStatus,
   LoginInput,
   UpdateRegressionFeedbackInput,
+  QualityReport,
 } from '@impact-flow/contracts';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -183,4 +184,8 @@ export const api = {
       `/api/pending-notification-config/logs${suffix}`,
     );
   },
+  getQualityReport: (days?: number) =>
+    request<QualityReport>(
+      days ? `/api/quality-report?days=${encodeURIComponent(String(days))}` : '/api/quality-report',
+    ),
 };

@@ -641,3 +641,45 @@ export interface AuditLogPage {
   pageSize: number;
   totalPages: number;
 }
+
+export interface QualityReport {
+  generatedAt: string;
+  windowDays: number | null;
+  analyses: {
+    total: number;
+    byStatus: Record<string, number>;
+    byRiskLevel: Record<string, number>;
+    successRate: number | null;
+    avgDurationMs: number | null;
+    p95DurationMs: number | null;
+    totalAttempts: number;
+  };
+  regressionTargets: {
+    total: number;
+    averagePerAnalysis: number | null;
+    byPriority: Record<string, number>;
+    byConfidence: Record<string, number>;
+    byCoverageStatus: Record<string, number>;
+    feedback: {
+      confirmed: number;
+      excluded: number;
+      pending: number;
+      decisionRate: number | null;
+    };
+  };
+  inspections: {
+    total: number;
+    byStatus: Record<string, number>;
+    successRate: number | null;
+    topErrors: Array<{ message: string | null; count: number }>;
+  };
+  projects: {
+    total: number;
+    byCheckStatus: Record<string, number>;
+    failing: Array<{
+      code: string;
+      lastCheckedAt: string | null;
+      error: string | null;
+    }>;
+  };
+}

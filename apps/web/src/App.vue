@@ -7,6 +7,7 @@ import {
   Document,
   Setting,
   SwitchButton,
+  TrendCharts,
 } from "@element-plus/icons-vue";
 import { useAppController } from "./composables/useAppController";
 import { AppContextKey } from "./app-context";
@@ -34,7 +35,7 @@ const {
   openBaseConfigView,
 } = app;
 
-const routeNames = new Set(["analysis", "services", "logs", "base-config"]);
+const routeNames = new Set(["analysis", "services", "logs", "base-config", "quality"]);
 watch(
   () => route.name,
   (name) => {
@@ -139,6 +140,15 @@ watch(activeView, (view) => {
         >
           <el-icon><Document /></el-icon>
           <span>日志管理</span>
+        </button>
+        <button
+          v-if="isAdmin"
+          class="rail-button"
+          :class="{ active: activeView === 'quality' }"
+          @click="activeView = 'quality'"
+        >
+          <el-icon><TrendCharts /></el-icon>
+          <span>质量概览</span>
         </button>
         <button
           v-if="isAdmin"
