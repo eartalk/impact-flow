@@ -174,7 +174,7 @@ export class RequirementSourcesService {
       },
       state: () => state,
       clientInformation: async (): Promise<OAuthClientInformationMixed | undefined> =>
-        service.decryptJson(source.client_information_encrypted) ?? undefined,
+        service.decryptJson((await service.getSource()).client_information_encrypted) ?? undefined,
       saveClientInformation: async (information) => {
         const db = await service.database.connection();
         await db.execute(
@@ -183,7 +183,7 @@ export class RequirementSourcesService {
         );
       },
       tokens: async (): Promise<OAuthTokens | undefined> =>
-        service.decryptJson(source.tokens_encrypted) ?? undefined,
+        service.decryptJson((await service.getSource()).tokens_encrypted) ?? undefined,
       saveTokens: async (tokens) => {
         const db = await service.database.connection();
         await db.execute(
@@ -206,7 +206,7 @@ export class RequirementSourcesService {
         );
       },
       codeVerifier: async () => {
-        const verifier = service.decryptString(source.code_verifier_encrypted);
+        const verifier = service.decryptString((await service.getSource()).code_verifier_encrypted);
         if (!verifier) throw new Error('未找到 OAuth PKCE verifier，请重新发起授权');
         return verifier;
       },
