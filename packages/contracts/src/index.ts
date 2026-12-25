@@ -175,6 +175,47 @@ export interface RegressionTarget extends RegressionSuggestion {
   verificationPoints: string[];
   relatedTests: string[];
   automatedTestRecommendations?: AutomatedTestRecommendation[];
+  /** 与 yqz-api-test 业务模块目录匹配到的业务模块。 */
+  businessModules?: BusinessModuleReference[];
+  /** 按 service + method + path 匹配到的接口级业务归属。 */
+  businessApiMatches?: BusinessApiMatch[];
+  /** 已确认归属到业务模块时，建议执行的自动化测试文件路径。 */
+  automatedTestPaths?: string[];
+}
+
+export interface BusinessModuleReference {
+  code: string;
+  name: string;
+  testPath: string;
+}
+
+export interface BusinessApiMatch {
+  moduleCode: string;
+  moduleName: string;
+  service: string;
+  method: string;
+  path: string;
+  purpose: string;
+  status: string | null;
+  testFiles: string[];
+  scenarios: string[];
+}
+
+export interface AnalysisTestPlanModule {
+  moduleCode: string;
+  moduleName: string;
+  testPath: string;
+  testFiles: string[];
+  apiEndpoints: string[];
+  scenarios: string[];
+  targetIds: string[];
+  priority: 'P0' | 'P1' | 'P2';
+  testCommand: string;
+}
+
+export interface AnalysisTestPlan {
+  analysisId: string;
+  modules: AnalysisTestPlanModule[];
 }
 
 /** 仅表示建议执行的接口自动化范围，不是平台内维护的测试用例。 */

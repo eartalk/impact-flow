@@ -95,6 +95,17 @@ export class CiController {
     return renderAnalysisReport(await this.analyses.get(id));
   }
 
+  /** 供自动化接口项目消费：按业务模块返回 pytest 路径和命令。 */
+  @Public()
+  @Get('analyses/:id/test-plan')
+  getTestPlan(
+    @Param('id') id: string,
+    @Headers('x-ci-token') token?: string,
+  ) {
+    this.assertToken(token);
+    return this.analyses.getTestPlan(id);
+  }
+
   private assertToken(token: string | undefined) {
     const expected = this.config.get<string>('CI_API_TOKEN')?.trim();
     if (!expected) {

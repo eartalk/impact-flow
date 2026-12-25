@@ -20,6 +20,7 @@ CI_API_TOKEN=replace-with-a-long-random-token
 | POST | `/api/ci/projects/:id/range-analyses` | 对显式 `baseCommit` / `targetCommit` 创建区间分析，不推进项目生产基线 |
 | GET | `/api/ci/analyses/:id` | 查询分析任务状态 |
 | GET | `/api/ci/analyses/:id/report.md` | 获取 Markdown 格式的回归分析报告 |
+| GET | `/api/ci/analyses/:id/test-plan` | 按业务模块返回受影响接口、场景和 `pytest` 测试命令 |
 
 所有接口都要求请求头 `X-CI-Token: <CI_API_TOKEN>`。
 

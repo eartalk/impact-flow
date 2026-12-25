@@ -1,4 +1,5 @@
 import type { AnalysisTask, RegressionTarget } from '@impact-flow/contracts';
+import { buildAnalysisTestPlan } from './business-catalog';
 
 const PRIORITY_ORDER: Record<string, number> = { P0: 0, P1: 1, P2: 2 };
 
@@ -48,6 +49,25 @@ export function renderAnalysisReport(task: AnalysisTask, maxTargets = 20): strin
     lines.push('');
   }
 
+  const testPlan = buildAnalysisTestPlan(task);
+  if (testPlan.modules.length) {
+    lines.push('## 建议执行的自动化接口回归');
+    lines.push('');
+    for (const module of testPlan.modules) {
+      lines.push(`### ${module.moduleName}（${module.moduleCode}，${module.priority}）`);
+      lines.push('');
+      lines.push('```bash');
+      lines.push(module.testCommand);
+      lines.push('```');
+      lines.push('');
+      if (module.apiEndpoints.length) lines.push(`- 涉及接口：${module.apiEndpoints.join('；')}`);
+      if (module.scenarios.length) {
+        lines.push(`- 业务场景：${module.scenarios.slice(0, 8).join('；')}`);
+      }
+      lines.push('');
+    }
+  }
+
   if (task.files?.length) {
     lines.push(`## 变更文件（${task.files.length}）`);
     lines.push('');
@@ -92,10 +112,17 @@ function renderTarget(target: RegressionTarget, task: AnalysisTask): string[] {
       ? '已确认'
       : '已排除'
     : '待确认';
-  lines.push(`### [${target.priority}] ${target.title}（${feedbackText}）`);
+  lines.push(`### [${target.priority}] ${target.businessScenario || target.title}（${feedbackText}）`);
   lines.push('');
+  if (target.businessModules?.length) {
+    lines.push(
+      `- 业务模块：${target.businessModules.map((module) => `${module.name}（${module.code}）`).join('、')}`,
+    );
+  }
+  if (target.businessScenario && target.businessScenario !== target.title) {
+    lines.push(`- 技术主题：${target.title}`);
+  }
   if (target.targetType) lines.push(`- 对象：${target.targetType}`);
-  if (target.businessScenario) lines.push(`- 业务场景：${target.businessScenario}`);
   if (target.scope) lines.push(`- 范围：${target.scope}`);
   if (target.reason) lines.push(`- 原因：${target.reason}`);
   if (target.entryPoints?.length) {
@@ -111,6 +138,9 @@ function renderTarget(target: RegressionTarget, task: AnalysisTask): string[] {
   }
   if (target.relatedTests?.length) {
     lines.push(`- 相关测试：${target.relatedTests.slice(0, 5).join('、')}`);
+  }
+  if (target.automatedTestPaths?.length) {
+    lines.push(`- 归属自动化测试：${target.automatedTestPaths.slice(0, 8).join('、')}`);
   }
   return lines;
 }

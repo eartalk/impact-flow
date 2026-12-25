@@ -32,6 +32,11 @@ export class AnalysesController {
     return renderAnalysisReport(await this.analyses.get(id));
   }
 
+  @Get(':id/test-plan')
+  getTestPlan(@Param('id') id: string) {
+    return this.analyses.getTestPlan(id);
+  }
+
   @Post()
   create(@Body() input: CreateAnalysisDto) {
     return this.analyses.create(input.projectId);

@@ -48,6 +48,12 @@ const feedbackFor = (targetId: string) =>
         <div class="target-priority">{{ target.priority }}</div>
         <div>
           <h4>{{ target.businessScenario || target.title }}</h4>
+          <p v-if="target.businessModules?.length" class="business-module-line">
+            业务模块：
+            <b v-for="module in target.businessModules" :key="module.code">
+              {{ module.name }}（{{ module.code }}）
+            </b>
+          </p>
           <p v-if="!target.causalChain?.length">{{ target.reason }}</p>
           <ol v-if="target.causalChain?.length" class="causal-chain">
             <li v-for="step in target.causalChain" :key="step">{{ step }}</li>
@@ -57,6 +63,14 @@ const feedbackFor = (targetId: string) =>
             <dd>
               <code v-for="entry in target.entryPoints" :key="entry">{{
                 entry
+              }}</code>
+            </dd>
+          </dl>
+          <dl v-if="target.automatedTestPaths?.length">
+            <dt>自动化测试</dt>
+            <dd>
+              <code v-for="path in target.automatedTestPaths" :key="path">{{
+                path
               }}</code>
             </dd>
           </dl>
@@ -203,6 +217,16 @@ const feedbackFor = (targetId: string) =>
   color: #667383;
   font-size: 10px;
   line-height: 1.6;
+}
+.business-module-line {
+  margin: 4px 0 0;
+  color: #667383;
+  font-size: 10px;
+}
+.business-module-line b {
+  margin-right: 6px;
+  color: #2f5f91;
+  font-weight: 600;
 }
 .target-list {
   display: grid;

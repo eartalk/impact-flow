@@ -10,6 +10,7 @@
 | [回归智能分析最终设计](./regression-intelligence-design.md) | 从 Git 变更到带证据回归清单的最终产品与技术方案 |
 | [生产部署说明](./DEPLOYMENT.md) | 生产环境部署流程和常用参数 |
 | [CI 分析入口](./CI.md) | 如何在 CI / 发布流水线中触发分析并输出回归报告 |
+| [业务模块知识库](./BUSINESS_CATALOG.md) | 如何从 yqz-api-test 生成业务模块、接口、场景与自动化测试映射 |
 
 ## 文档维护约定
 

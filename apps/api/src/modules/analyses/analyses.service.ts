@@ -32,6 +32,10 @@ import type {
 import { ChangeInterpreter } from '../../core/services/change-interpreter';
 import { RegressionPlanner } from '../../core/services/regression-planner';
 import { ChangeRelevancePolicy } from '../../core/services/change-relevance.policy';
+import {
+  buildAnalysisTestPlan,
+  enrichRegressionPlan,
+} from '../../core/services/business-catalog';
 
 @Injectable()
 export class AnalysesService {
@@ -69,6 +73,11 @@ export class AnalysesService {
     const task = await this.analyses.findById(id);
     if (!task) throw new NotFoundException('分析任务不存在');
     return task;
+  }
+
+  async getTestPlan(id: string) {
+    const task = await this.get(id);
+    return buildAnalysisTestPlan(task);
   }
 
   async updateRegressionFeedback(
@@ -383,7 +392,7 @@ export class AnalysesService {
         );
       }
       await this.updateProgress(task.id, 'PLANNING_REGRESSION', 88, '正在生成按优先级排序的回归清单', workerId);
-      const regressionPlan = this.regressionPlanner.plan({
+      const regressionPlan = enrichRegressionPlan(this.regressionPlanner.plan({
         summary: impactSummary,
         riskLevel: impact.riskLevel,
         changeUnits,
@@ -392,7 +401,7 @@ export class AnalysesService {
           ...relevance.technicalSuggestions,
         ],
         aiAnalysis,
-      });
+      }));
       await this.updateProgress(task.id, 'SAVING_RESULT', 90, '分析已完成，正在保存结果', workerId);
       const completed = await this.analyses.complete(task.id, {
         ...result,

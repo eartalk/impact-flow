@@ -8,6 +8,7 @@
     "start": "node dist/main.js",
     "migrate": "node scripts/apply-migration.mjs",
     "report:quality": "node scripts/quality-report.mjs",
+    "reenrich": "node scripts/re-enrich-regression-plans.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --runInBand"
   },
