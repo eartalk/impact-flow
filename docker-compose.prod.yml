@@ -10,6 +10,9 @@ services:
       - repository-cache:/repositories
 
   api:
+    # git 执行 GIT_SSH_COMMAND 时会派生 sh 子进程；Node 作为 PID 1 无法回收
+    # 这些被收养的僵尸进程，长期运行会耗尽 pids.max。docker-init 负责 reap。
+    init: true
     build:
       context: .
       target: api

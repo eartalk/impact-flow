@@ -41,3 +41,30 @@ credentials and Docker volumes remain usable.
 
 The server checkout is stored in `/home/ubuntu/impact-flow`. Runtime data is
 kept in Docker named volumes and is not stored in Git.
+
+## Operations
+
+- The API container runs with Docker's `init: true`. Git invokes
+  `GIT_SSH_COMMAND` through a shell; when those grandchildren are orphaned,
+  docker-init reaps them. Without it, Node as PID 1 accumulates zombie `sh`
+  processes until `pids.max` is exhausted.
+- `GET /api/health` also performs a database `SELECT 1`; it returns 503 when
+  the database is unavailable, so the Docker healthcheck reflects real
+  service health.
+- Database backup: `bash scripts/backup-database.sh` on the server. Suggested
+  cron entry (daily at 02:30, keep 14 days by default):
+
+  ```cron
+  30 2 * * * cd /home/ubuntu/impact-flow && /bin/bash scripts/backup-database.sh >> backups/backup.log 2>&1
+  ```
+
+- Analysis quality snapshot:
+
+  ```bash
+  pnpm --filter @impact-flow/api report:quality
+  pnpm --filter @impact-flow/api report:quality -- --days 30
+  pnpm --filter @impact-flow/api report:quality -- --json
+  ```
+
+  It reports analysis success rate and latency, regression-target distribution,
+  human feedback confirmation rate, and inspection success rate/top errors.
