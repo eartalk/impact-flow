@@ -38,6 +38,13 @@ export class RequirementSourcesController {
     return this.sources.startDingTalkSync(input?.nodeId);
   }
 
+  /** 调试/验收用：查看一组关键词会命中哪些需求文档片段。 */
+  @AdminOnly()
+  @Post('retrieve')
+  retrieve(@Body() input: { queries?: string[]; limit?: number }) {
+    return this.sources.retrieveRequirementContext(input?.queries ?? [], input?.limit);
+  }
+
   /** 钉钉 OAuth 回调地址，不能要求浏览器 Cookie。 */
   @Public()
   @Get('oauth/callback')

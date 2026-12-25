@@ -215,8 +215,9 @@ export class RequirementSourcesService {
     }
     const db = await this.database.connection();
     const [rows] = await db.query<any[]>(
-      'SELECT last_synced_at IS NULL OR last_synced_at < DATE_SUB(NOW(3), INTERVAL ? SECOND) AS stale',
-      [Math.floor(maxAgeMs / 1000)],
+      `SELECT (last_synced_at IS NULL OR last_synced_at < DATE_SUB(NOW(3), INTERVAL ? SECOND)) AS stale
+       FROM requirement_source WHERE id = ?`,
+      [Math.floor(maxAgeMs / 1000), source.id],
     );
     if (!Number(rows[0]?.stale)) return { started: false, reason: 'FRESH' };
     return this.startDingTalkSync();
