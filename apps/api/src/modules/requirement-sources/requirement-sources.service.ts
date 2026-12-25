@@ -31,6 +31,11 @@ interface SourceRow extends RowDataPacket {
   tools_json: unknown;
   last_error: string | null;
   last_synced_at: string | null;
+  sync_status: string;
+  sync_total: number;
+  sync_completed: number;
+  sync_message: string | null;
+  sync_started_at: string | null;
 }
 
 @Injectable()
@@ -48,7 +53,8 @@ export class RequirementSourcesService {
     const db = await this.database.connection();
     const [rows] = await db.query<SourceRow[]>(
       `SELECT id, provider, name, oauth_url, status, tools_json, last_error,
-              last_synced_at, updated_at
+              last_synced_at, sync_status, sync_total, sync_completed,
+              sync_message, sync_started_at, sync_finished_at, updated_at
        FROM requirement_source ORDER BY created_at`,
     );
     return rows.map((row) => ({
@@ -61,6 +67,12 @@ export class RequirementSourcesService {
       tools: this.parseJson(row.tools_json),
       lastError: row.last_error,
       lastSyncedAt: row.last_synced_at,
+      syncStatus: row.sync_status,
+      syncTotal: row.sync_total,
+      syncCompleted: row.sync_completed,
+      syncMessage: row.sync_message,
+      syncStartedAt: row.sync_started_at,
+      syncFinishedAt: (row as unknown as { sync_finished_at?: string }).sync_finished_at ?? null,
       updatedAt: (row as unknown as { updated_at?: string }).updated_at ?? null,
     }));
   }
@@ -163,6 +175,35 @@ export class RequirementSourcesService {
     }
   }
 
+  /** 后台启动同步并立即返回；前端/脚本轮询 listSources 中的 syncStatus 和同步进度。 */
+  async startDingTalkSync(input: string) {
+    const nodeId = input.match(/nodes\/([A-Za-z0-9]+)/)?.[1] ?? input;
+    if (!nodeId || nodeId.length < 10) throw new BadRequestException('缺少钉钉文件夹 nodeId');
+    const source = await this.getSource();
+    if (source.status !== 'CONNECTED') throw new BadRequestException('钉钉文档尚未授权');
+    if (source.sync_status === 'RUNNING') {
+      return { started: false, status: 'RUNNING', syncTotal: source.sync_total, syncCompleted: source.sync_completed };
+    }
+    const db = await this.database.connection();
+    await db.execute(
+      `UPDATE requirement_source SET sync_status = 'RUNNING', sync_total = 0, sync_completed = 0,
+       sync_message = '正在读取需求文件夹...', sync_started_at = CURRENT_TIMESTAMP(3),
+       sync_finished_at = NULL, last_error = NULL WHERE id = ?`,
+      [source.id],
+    );
+    void this.syncDingTalkFolder(nodeId).catch(async (error) => {
+      const message = (error instanceof Error ? error.message : String(error)).slice(0, 1900);
+      this.logger.error(`需求文档同步失败：${message}`);
+      const db = await this.database.connection();
+      await db.execute(
+        `UPDATE requirement_source SET sync_status = 'FAILED', sync_message = ?,
+         last_error = ?, sync_finished_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
+        [message.slice(0, 480), message, source.id],
+      ).catch(() => undefined);
+    });
+    return { started: true, status: 'RUNNING' };
+  }
+
   /** 递归读取指定钉钉文件夹（含子文件夹）下的在线文档，写入需求文档库。 */
   async syncDingTalkFolder(input: string) {
     const nodeId = input.match(/nodes\/([A-Za-z0-9]+)/)?.[1] ?? input;
@@ -193,6 +234,12 @@ export class RequirementSourcesService {
         }
       }
       const db = await this.database.connection();
+      let completed = 0;
+      await db.execute(
+        `UPDATE requirement_source SET sync_total = ?, sync_completed = 0,
+         sync_message = ?, sync_status = 'RUNNING' WHERE id = ?`,
+        [docs.length, `正在同步 0/${docs.length} 篇需求文档`, source.id],
+      );
       for (const doc of docs) {
         try {
           const data = unwrapToolData(await client.callTool({
@@ -218,10 +265,18 @@ export class RequirementSourcesService {
           failed += 1;
           this.logger.warn(`需求文档读取失败 ${doc.name}: ${error instanceof Error ? error.message : String(error)}`);
         }
+        completed += 1;
+        await db.execute(
+          'UPDATE requirement_source SET sync_completed = ?, sync_message = ? WHERE id = ?',
+          [completed, `正在同步 ${completed}/${docs.length} 篇需求文档`, source.id],
+        );
       }
       await db.execute(
-        'UPDATE requirement_source SET last_synced_at = CURRENT_TIMESTAMP(3), last_error = NULL WHERE id = ?',
-        [source.id],
+        `UPDATE requirement_source SET last_synced_at = CURRENT_TIMESTAMP(3),
+         last_error = NULL, sync_status = 'SUCCESS', sync_total = ?,
+         sync_completed = ?, sync_message = ?, sync_finished_at = CURRENT_TIMESTAMP(3)
+         WHERE id = ?`,
+        [docs.length, completed, `同步完成：${docs.length - failed}/${docs.length} 篇`, source.id],
       );
       return { folders: folderCount, documents: docs.length, synced: docs.length - failed, failed };
     } finally {
