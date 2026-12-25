@@ -44,7 +44,7 @@ const trigger = await request(
 
 if (!trigger.analysis) {
   console.log(`[Impact Flow] ${trigger.message ?? '没有可分析的变更'}（项目：${trigger.project?.name ?? projectId}）`);
-  process.exit(0);
+  process.exit(trigger.project?.checkStatus === 'FAILED' ? 1 : 0);
 }
 
 let task = trigger.analysis;
