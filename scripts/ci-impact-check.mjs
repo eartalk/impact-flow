@@ -7,6 +7,8 @@
  *   IMPACT_FLOW_PROJECT_ID 项目 ID（Impact Flow 页面中的服务）
  *   IMPACT_FLOW_CI_TOKEN 与服务器 .env 的 CI_API_TOKEN 一致
  *   IMPACT_FLOW_WAIT_SECONDS 可选，等待分析完成的最长秒数（默认 600）
+ *   IMPACT_FLOW_BASE_COMMIT / IMPACT_FLOW_TARGET_COMMIT 可选；两者都设置时
+ *     做显式区间分析（例如 PR），不推进项目的生产基线
  *
  * 执行内容：触发巡检 → 有待检测变更则创建分析 → 轮询 → 输出 Markdown 报告。
  */
@@ -17,6 +19,8 @@ const baseUrl = (process.env.IMPACT_FLOW_URL ?? 'http://127.0.0.1:3012')
 const projectId = process.env.IMPACT_FLOW_PROJECT_ID?.trim();
 const token = process.env.IMPACT_FLOW_CI_TOKEN?.trim();
 const waitSeconds = Number(process.env.IMPACT_FLOW_WAIT_SECONDS ?? 600);
+const baseCommit = process.env.IMPACT_FLOW_BASE_COMMIT?.trim();
+const targetCommit = process.env.IMPACT_FLOW_TARGET_COMMIT?.trim();
 
 if (!projectId || !token) {
   console.error('缺少 IMPACT_FLOW_PROJECT_ID 或 IMPACT_FLOW_CI_TOKEN');
@@ -37,10 +41,21 @@ async function request(path, init = {}) {
   return response;
 }
 
-const trigger = await request(
-  `/api/ci/projects/${encodeURIComponent(projectId)}/inspect-and-analyze`,
-  { method: 'POST' },
-).then((response) => response.json());
+let trigger;
+if (baseCommit && targetCommit) {
+  trigger = await request(
+    `/api/ci/projects/${encodeURIComponent(projectId)}/range-analyses`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ baseCommit, targetCommit }),
+    },
+  ).then((response) => response.json());
+} else {
+  trigger = await request(
+    `/api/ci/projects/${encodeURIComponent(projectId)}/inspect-and-analyze`,
+    { method: 'POST' },
+  ).then((response) => response.json());
+}
 
 if (!trigger.analysis) {
   console.log(`[Impact Flow] ${trigger.message ?? '没有可分析的变更'}（项目：${trigger.project?.name ?? projectId}）`);

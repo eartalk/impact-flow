@@ -2,6 +2,29 @@ import type { AnalysisTask, Project } from '@impact-flow/contracts';
 import { AnalysesService } from './analyses.service';
 
 describe('AnalysesService', () => {
+  it('creates an explicit commit-range analysis without advancing the release baseline', async () => {
+    const created = analysisTask({ id: 'range-task', status: 'READY' });
+    const analyses = {
+      findActiveByProject: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue(created),
+    };
+    const projects = {
+      findById: jest.fn().mockResolvedValue({ id: 'project-1', name: '订单服务' }),
+    };
+    const service = createService({ analyses, projects });
+
+    await expect(
+      service.createRange('project-1', 'abcdef1234567', '1234567abcdef'),
+    ).resolves.toBe(created);
+
+    expect(analyses.create).toHaveBeenCalledWith(expect.objectContaining({
+      baseCommit: 'abcdef1234567',
+      targetCommit: '1234567abcdef',
+      advanceBaseline: false,
+      status: 'READY',
+    }));
+  });
+
   it('creates a new ready task from an existing version range when rerunning', async () => {
     const source = analysisTask({ status: 'SUCCESS' });
     const created = analysisTask({ id: 'rerun-task', status: 'READY' });

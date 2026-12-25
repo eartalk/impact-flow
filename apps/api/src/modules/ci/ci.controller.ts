@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  Body,
   Controller,
   Get,
   Header,
@@ -48,6 +50,26 @@ export class CiController {
     }
     const analysis = await this.analyses.create(id);
     return { project, analysis };
+  }
+
+  /** 对任意 base/target commit 组合创建区间分析，不推进项目生产基线。 */
+  @Public()
+  @Post('projects/:id/range-analyses')
+  async createRangeAnalysis(
+    @Param('id') id: string,
+    @Body() input: { baseCommit?: string; targetCommit?: string },
+    @Headers('x-ci-token') token?: string,
+  ) {
+    this.assertToken(token);
+    if (!input?.baseCommit || !input?.targetCommit) {
+      throw new BadRequestException('baseCommit 和 targetCommit 必填');
+    }
+    const analysis = await this.analyses.createRange(
+      id,
+      input.baseCommit,
+      input.targetCommit,
+    );
+    return { analysis };
   }
 
   /** 供 CI 轮询任务状态。 */

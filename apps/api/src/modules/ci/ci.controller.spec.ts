@@ -5,7 +5,7 @@ describe('CiController', () => {
   function controller(token = 'secret-token') {
     const config = { get: jest.fn().mockReturnValue(token) };
     const projects = { inspectVersion: jest.fn() };
-    const analyses = { get: jest.fn(), create: jest.fn() };
+    const analyses = { get: jest.fn(), create: jest.fn(), createRange: jest.fn() };
     return {
       config,
       projects,
@@ -41,5 +41,23 @@ describe('CiController', () => {
     expect(projects.inspectVersion).toHaveBeenCalledWith('project-1', 'MANUAL');
     expect(analyses.create).toHaveBeenCalledWith('project-1');
     expect(result.analysis).toEqual({ id: 'task-1', status: 'READY' });
+  });
+
+  it('creates an explicit range analysis from CI inputs', async () => {
+    const { controller: instance, analyses } = controller();
+    analyses.createRange.mockResolvedValue({ id: 'range-task', status: 'READY' });
+
+    const result = await instance.createRangeAnalysis(
+      'project-1',
+      { baseCommit: 'abcdef1234567', targetCommit: '1234567abcdef' },
+      'secret-token',
+    );
+
+    expect(analyses.createRange).toHaveBeenCalledWith(
+      'project-1',
+      'abcdef1234567',
+      '1234567abcdef',
+    );
+    expect(result.analysis.id).toBe('range-task');
   });
 });

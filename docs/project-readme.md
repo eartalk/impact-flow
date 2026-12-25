@@ -79,6 +79,7 @@ mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/025_add_regr
 mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/026_remove_obsolete_automation_and_release.sql
 mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/027_remove_workspace_feature.sql
 mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/028_add_user_role.sql
+mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/029_add_analysis_range_mode.sql
 ```
 
 也可以使用读取项目 `.env` 且不会在命令行暴露密码的迁移命令：
@@ -91,6 +92,7 @@ pnpm --filter @impact-flow/api migrate 025_add_regression_feedback.sql
 pnpm --filter @impact-flow/api migrate 026_remove_obsolete_automation_and_release.sql
 pnpm --filter @impact-flow/api migrate 027_remove_workspace_feature.sql
 pnpm --filter @impact-flow/api migrate 028_add_user_role.sql
+pnpm --filter @impact-flow/api migrate 029_add_analysis_range_mode.sql
 ```
 
 迁移 027 移除多工作空间能力：删除 `workspace`、`workspace_member`、`workspace_automation_policy` 表以及各业务表的 `workspace_id` 列；自动化策略与待检测通知配置收敛为全局配置。执行该迁移前请先备份数据库。

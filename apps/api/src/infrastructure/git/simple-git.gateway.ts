@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { join, resolve } from 'node:path';
 import { mkdir, stat } from 'node:fs/promises';
-import simpleGit from 'simple-git';
+import simpleGit, { type SimpleGit } from 'simple-git';
 import type { GitGateway } from '../../core/ports/git.gateway';
 import type {
   ChangeEvidence,
@@ -69,6 +69,8 @@ export class SimpleGitGateway implements GitGateway {
     onRepositoryReady?: () => Promise<void>;
   }) {
     const git = await this.prepareRepository(input);
+    await this.ensureCommit(git, input.baseCommit);
+    await this.ensureCommit(git, input.targetCommit);
     await input.onRepositoryReady?.();
     const [commitOutput, nameStatusOutput, numStatOutput, patchOutput] = await Promise.all([
       git.raw([
@@ -310,5 +312,17 @@ export class SimpleGitGateway implements GitGateway {
     } catch {
       return false;
     }
+  }
+
+  /** 显式区间分析可能传入不在生产分支上的 PR 提交，缺失时尝试按 SHA 拉取。 */
+  private async ensureCommit(git: SimpleGit, commit: string) {
+    try {
+      await git.raw(['cat-file', '-e', `${commit}^{commit}`]);
+      return;
+    } catch {
+      // 按 SHA fetch 只在目标提交可达时才会成功；失败由 Git 返回明确错误。
+    }
+    await git.raw(['fetch', 'origin', commit]);
+    await git.raw(['cat-file', '-e', `${commit}^{commit}`]);
   }
 }

@@ -7,6 +7,14 @@ on:
         description: Impact Flow project ID
         required: true
         type: string
+      base_commit:
+        description: Optional explicit base commit (for PR range analysis)
+        required: false
+        type: string
+      target_commit:
+        description: Optional explicit target commit (for PR range analysis)
+        required: false
+        type: string
 
 jobs:
   analyze:
@@ -21,4 +29,6 @@ jobs:
           IMPACT_FLOW_URL: ${{ secrets.IMPACT_FLOW_URL }}
           IMPACT_FLOW_PROJECT_ID: ${{ inputs.project_id }}
           IMPACT_FLOW_CI_TOKEN: ${{ secrets.IMPACT_FLOW_CI_TOKEN }}
+          IMPACT_FLOW_BASE_COMMIT: ${{ inputs.base_commit }}
+          IMPACT_FLOW_TARGET_COMMIT: ${{ inputs.target_commit }}
         run: node scripts/ci-impact-check.mjs >> "$GITHUB_STEP_SUMMARY"

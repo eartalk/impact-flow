@@ -491,6 +491,8 @@ export interface AnalysisTask {
   projectName: string;
   baseCommit: string;
   targetCommit: string;
+  /** false 表示显式区间分析，不推进项目“上次分析版本”基线。 */
+  advanceBaseline?: boolean;
   status: AnalysisStatus;
   commitCount: number;
   changedFileCount: number;

@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS analysis_task (
   project_id CHAR(36) NOT NULL COMMENT '关联服务ID',
   base_commit VARCHAR(64) NOT NULL COMMENT '分析起始提交SHA',
   target_commit VARCHAR(64) NOT NULL COMMENT '分析目标提交SHA',
+  advance_baseline TINYINT(1) NOT NULL DEFAULT 1 COMMENT '成功分析后是否推进项目上次分析版本基线',
   status VARCHAR(30) NOT NULL COMMENT '任务状态：READY/RUNNING/SUCCESS/FAILED/NO_CHANGES/CANCELLED',
   commit_count INT NOT NULL DEFAULT 0 COMMENT '间隔提交数量',
   changed_file_count INT NOT NULL DEFAULT 0 COMMENT '变更文件数量',

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -119,6 +120,7 @@ export class AnalysesService {
       projectName: project.name,
       baseCommit,
       targetCommit,
+      advanceBaseline: true,
       status: hasChanges ? 'READY' : 'NO_CHANGES',
       commitCount: 0,
       changedFileCount: 0,
@@ -156,6 +158,7 @@ export class AnalysesService {
       projectName: project.name,
       baseCommit: source.baseCommit,
       targetCommit: source.targetCommit,
+      advanceBaseline: source.advanceBaseline !== false,
       status: 'READY',
       commitCount: 0,
       changedFileCount: 0,
@@ -172,6 +175,55 @@ export class AnalysesService {
       finishedAt: null,
     });
 
+    this.enqueue(task.id);
+    return task;
+  }
+
+  /**
+   * 显式 base/target commit 区间分析，用于 PR / CI。
+   * 该任务不回写项目的 last_analyzed_commit / detected_commit，避免影响正常生产基线。
+   */
+  async createRange(projectId: string, baseCommit: string, targetCommit: string) {
+    const base = baseCommit.trim();
+    const target = targetCommit.trim();
+    if (!/^[0-9a-f]{7,64}$/i.test(base) || !/^[0-9a-f]{7,64}$/i.test(target)) {
+      throw new BadRequestException('baseCommit 和 targetCommit 必须是 7-64 位提交 SHA');
+    }
+    if (base === target) {
+      throw new BadRequestException('baseCommit 和 targetCommit 不能相同');
+    }
+    const project = await this.projects.findById(projectId);
+    if (!project) throw new NotFoundException('项目不存在');
+
+    const activeTask = await this.analyses.findActiveByProject(projectId);
+    if (activeTask) {
+      if (activeTask.baseCommit === base && activeTask.targetCommit === target) {
+        return activeTask;
+      }
+      throw new ConflictException('该项目已有进行中的分析任务');
+    }
+
+    const task = await this.analyses.create({
+      projectId,
+      projectName: project.name,
+      baseCommit: base,
+      targetCommit: target,
+      advanceBaseline: false,
+      status: 'READY',
+      commitCount: 0,
+      changedFileCount: 0,
+      additions: 0,
+      deletions: 0,
+      errorMessage: null,
+      riskLevel: null,
+      riskSummary: null,
+      impactedModules: [],
+      regressionSuggestions: [],
+      symbolSummary: null,
+      symbolChanges: [],
+      symbolImpacts: [],
+      finishedAt: null,
+    });
     this.enqueue(task.id);
     return task;
   }
@@ -355,10 +407,16 @@ export class AnalysesService {
       }, workerId);
       // 租约已超时或被其他 Worker 接管时，迟到结果不得推进项目基线。
       if (completed.status !== 'SUCCESS') return;
-      await this.projects.updateLastAnalyzedCommit(
-        project.id,
-        task.targetCommit,
-      );
+      if (task.advanceBaseline === false) {
+        this.logger.log(
+          `分析任务 ${task.id} 为显式区间分析，不推进项目基线`,
+        );
+      } else {
+        await this.projects.updateLastAnalyzedCommit(
+          project.id,
+          task.targetCommit,
+        );
+      }
       this.logger.log(`分析任务 ${task.id} 执行完成`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

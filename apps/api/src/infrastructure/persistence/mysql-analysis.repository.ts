@@ -24,6 +24,7 @@ type AnalysisRow = RowDataPacket & {
   project_name: string;
   base_commit: string;
   target_commit: string;
+  advance_baseline?: number | null;
   status: AnalysisTask['status'];
   commit_count: number;
   changed_file_count: number;
@@ -322,15 +323,16 @@ export class MysqlAnalysisRepository implements AnalysisRepository {
       const analysisId = randomUUID();
       await connection.execute(
         `INSERT INTO analysis_task
-         (id, project_id, base_commit, target_commit, status,
+         (id, project_id, base_commit, target_commit, advance_baseline, status,
            commit_count, changed_file_count, additions, deletions, error_message,
            finished_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           analysisId,
           input.projectId,
           input.baseCommit,
           input.targetCommit,
+          input.advanceBaseline === false ? 0 : 1,
           input.status,
           input.commitCount,
           input.changedFileCount,
@@ -487,7 +489,7 @@ export class MysqlAnalysisRepository implements AnalysisRepository {
   private listSelect() {
     return `SELECT
               a.id, a.project_id, p.name AS project_name,
-              a.base_commit, a.target_commit, a.status,
+              a.base_commit, a.target_commit, a.advance_baseline, a.status,
               a.commit_count, a.changed_file_count, a.additions, a.deletions,
               a.error_message, a.risk_level, a.risk_summary,
               a.regression_plan, a.regression_feedback,
@@ -520,6 +522,9 @@ export class MysqlAnalysisRepository implements AnalysisRepository {
       projectName: row.project_name,
       baseCommit: row.base_commit,
       targetCommit: row.target_commit,
+      advanceBaseline: row.advance_baseline === undefined || row.advance_baseline === null
+        ? true
+        : Boolean(row.advance_baseline),
       status: row.status,
       commitCount: row.commit_count,
       changedFileCount: row.changed_file_count,

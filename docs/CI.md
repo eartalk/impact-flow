@@ -17,6 +17,7 @@ CI_API_TOKEN=replace-with-a-long-random-token
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/api/ci/projects/:id/inspect-and-analyze` | 触发一次巡检；有待检测变更时创建分析并返回任务 |
+| POST | `/api/ci/projects/:id/range-analyses` | 对显式 `baseCommit` / `targetCommit` 创建区间分析，不推进项目生产基线 |
 | GET | `/api/ci/analyses/:id` | 查询分析任务状态 |
 | GET | `/api/ci/analyses/:id/report.md` | 获取 Markdown 格式的回归分析报告 |
 
@@ -33,11 +34,22 @@ export IMPACT_FLOW_CI_TOKEN=<CI_API_TOKEN>
 node scripts/ci-impact-check.mjs
 ```
 
+如果要分析一个明确的提交区间（例如 PR 的 base/target），额外设置：
+
+```bash
+export IMPACT_FLOW_BASE_COMMIT=<base commit>
+export IMPACT_FLOW_TARGET_COMMIT=<target commit>
+node scripts/ci-impact-check.mjs
+```
+
+区间分析会尝试按 SHA fetch 缺失提交；提交不可达时分析任务会失败并返回 Git 错误信息。区间分析结果不会推进
+项目的 `last_analyzed_commit` 生产基线，因此不会影响正常的定时巡检。
+
 可以在 GitHub Actions 中把报告写入 Job Summary。`.github/workflows/impact-analysis.yml` 提供了一个
 `workflow_dispatch` 示例，需要在仓库 Secrets 中配置：
 
 - `IMPACT_FLOW_URL`
 - `IMPACT_FLOW_CI_TOKEN`
 
-这个入口当前适合在合并后的发布分支/部署流水线中触发整次版本分析；PR 内任意 commit 对比还需要进一步
-扩展为支持显式 base/target commit 的版本区间分析。
+这个入口既可以在合并后的发布分支/部署流水线中触发整次版本分析，也可以通过显式 base/target commit
+对 PR 区间做回归分析。
