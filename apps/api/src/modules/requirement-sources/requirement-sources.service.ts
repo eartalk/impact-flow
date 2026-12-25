@@ -136,6 +136,33 @@ export class RequirementSourcesService {
     return this.refreshTools();
   }
 
+  /** 只开放查询类工具，禁止从该入口调用创建、删除、改权限等写操作。 */
+  async callDingTalkQueryTool(name: string, args: Record<string, unknown>) {
+    const allowed = new Set([
+      'search_documents',
+      'search_doc_templates',
+      'get_document_content',
+      'get_document_info',
+      'get_recent_list',
+      'list_nodes',
+      'list_document_blocks',
+      'list_doc_versions',
+      'list_doc_templates',
+    ]);
+    if (!allowed.has(name)) throw new BadRequestException('该钉钉文档工具不允许通过接口调用');
+    const source = await this.getSource();
+    if (source.status !== 'CONNECTED') throw new BadRequestException('钉钉文档尚未授权');
+    const provider = this.createProvider(source, source.oauth_state ?? randomBytes(16).toString('hex'));
+    const transport = new StreamableHTTPClientTransport(new URL(source.oauth_url), { authProvider: provider });
+    const client = new Client({ name: 'impact-flow', version: '0.1.0' }, { capabilities: {} });
+    try {
+      await client.connect(transport);
+      return await client.callTool({ name, arguments: args });
+    } finally {
+      await client.close().catch(() => undefined);
+    }
+  }
+
   private async refreshTools() {
     const source = await this.getSource();
     const provider = this.createProvider(source, source.oauth_state ?? randomBytes(16).toString('hex'));

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Res } from '@nestjs/common';
 import { AdminOnly, Public } from '../auth/auth.decorators';
 import { RequirementSourcesService } from './requirement-sources.service';
 
@@ -23,6 +23,13 @@ export class RequirementSourcesController {
   @Get('dingtalk/tools')
   tools() {
     return this.sources.getDingTalkTools();
+  }
+
+  @AdminOnly()
+  @Post('dingtalk/tools/call')
+  callTool(@Body() input: { name?: string; arguments?: Record<string, unknown> }) {
+    if (!input?.name) return { error: '缺少工具名称' };
+    return this.sources.callDingTalkQueryTool(input.name, input.arguments ?? {});
   }
 
   /** 钉钉 OAuth 回调地址，不能要求浏览器 Cookie。 */
